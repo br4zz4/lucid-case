@@ -28,15 +28,16 @@ module Lucid
       module ClassMethods
         # Declares a step. The block runs with the case as +self+.
         #
-        # @raise [Lucid::Case::Error::AmbiguousDefinition] when the case also defines +call!+
+        # @raise [Lucid::Case::Error::AmbiguousDefinition] when the case also declares +act+ or defines +call!+
         def step(name, &block)
           raise ArgumentError, "step #{name.inspect} needs a block" unless block
 
+          label = self.name || inspect
           if act_definition
-            raise Error::AmbiguousDefinition, "#{self.name} declares act and cannot declare step #{name.inspect}"
+            raise Error::AmbiguousDefinition, "#{label} declares act and cannot declare step #{name.inspect}"
           end
           if instance_method(:call!).owner != Lucid::Case
-            raise Error::AmbiguousDefinition, "#{self.name} defines call! and cannot declare step #{name.inspect}"
+            raise Error::AmbiguousDefinition, "#{label} defines call! and cannot declare step #{name.inspect}"
           end
 
           self.step_definitions = (step_definitions + [[name.to_sym, block]]).freeze
@@ -47,8 +48,9 @@ module Lucid
           super
           return unless method_name == :call!
 
-          raise Error::AmbiguousDefinition, "#{name} declares act and cannot define call!" if act_definition
-          raise Error::AmbiguousDefinition, "#{name} declares steps and cannot define call!" if step_definitions.any?
+          label = name || inspect
+          raise Error::AmbiguousDefinition, "#{label} declares act and cannot define call!" if act_definition
+          raise Error::AmbiguousDefinition, "#{label} declares steps and cannot define call!" if step_definitions.any?
         end
 
         def stepped?
