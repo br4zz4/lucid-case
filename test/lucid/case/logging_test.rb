@@ -28,7 +28,7 @@ class LoggingTest < Minitest::Test
   def simple_case(name = "Simple", parent: Lucid::Case::Command, &block)
     build_case(name, parent: parent) do
       attributes :token, :name
-      def call!
+      act do
         success(token: token, name: name)
       end
       class_eval(&block) if block
@@ -285,7 +285,7 @@ class LoggingTest < Minitest::Test
     klass = build_case("Stats", parent: Lucid::Case::Query) do
       attributes :id
       cache :enabled
-      def call!
+      act do
         success(id: id)
       end
     end
@@ -377,7 +377,7 @@ class LoggingTest < Minitest::Test
     @config.logging = :enabled
     %i[debug info warn error].each do |level|
       klass = build_case("Talker", parent: Lucid::Case::Command) do
-        define_method(:call!) do
+        act do
           logger.public_send(level, "hello")
           success
         end
@@ -398,7 +398,7 @@ class LoggingTest < Minitest::Test
     # arrange
     @config.logging = :enabled
     klass = build_case("Talker", parent: Lucid::Case::Command) do
-      def call!
+      act do
         logger.warn { "lazy #{1 + 1}" }
         success
       end
@@ -416,7 +416,7 @@ class LoggingTest < Minitest::Test
     @config.logging = :enabled
     klass = build_case("Talker", parent: Lucid::Case::Command) do
       logging :disabled
-      def call!
+      act do
         logger.info("hello")
         success
       end
@@ -432,7 +432,7 @@ class LoggingTest < Minitest::Test
   def test_logger_is_silent_when_globally_disabled
     # arrange
     klass = build_case("Talker", parent: Lucid::Case::Command) do
-      def call!
+      act do
         logger.error("hello")
         success
       end
@@ -449,7 +449,7 @@ class LoggingTest < Minitest::Test
     # arrange
     klass = build_case("Talker", parent: Lucid::Case::Command) do
       logging :enabled
-      def call!
+      act do
         logger.info("hello")
         success
       end
@@ -467,7 +467,7 @@ class LoggingTest < Minitest::Test
     @config.logging = :enabled
     @config.logger = nil
     klass = build_case("Talker", parent: Lucid::Case::Command) do
-      def call!
+      act do
         logger.info("hello")
         logger.warn { "lazy" }
         success

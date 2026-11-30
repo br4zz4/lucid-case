@@ -14,7 +14,7 @@ class TransactionTest < Minitest::Test
   def test_rollback_on_failure
     # arrange
     klass = build_case(parent: Lucid::Case::Command) do
-      def call!
+      act do
         User.create!(name: "Ana")
         failure(:x)
       end
@@ -32,7 +32,7 @@ class TransactionTest < Minitest::Test
   def test_commit_on_success
     # arrange
     klass = build_case(parent: Lucid::Case::Command) do
-      def call! = success(user: User.create!(name: "Ana"))
+      act { success(user: User.create!(name: "Ana")) }
     end
 
     # act
@@ -46,7 +46,7 @@ class TransactionTest < Minitest::Test
   def test_rollback_on_exception
     # arrange
     klass = build_case(parent: Lucid::Case::Command) do
-      def call!
+      act do
         User.create!(name: "Ana")
         raise "boom"
       end
@@ -65,7 +65,7 @@ class TransactionTest < Minitest::Test
     klass = build_case(parent: Lucid::Case::Command) do
       transaction :disabled
 
-      def call!
+      act do
         User.create!(name: "failed")
         failure(:x)
       end
@@ -83,7 +83,7 @@ class TransactionTest < Minitest::Test
     # arrange
     Lucid::Case.configure { |config| config.transaction = :disabled }
     klass = build_case(parent: Lucid::Case::Command) do
-      def call!
+      act do
         User.create!(name: "kept")
         failure(:x)
       end
@@ -102,7 +102,7 @@ class TransactionTest < Minitest::Test
     klass = build_case(parent: Lucid::Case::Command) do
       transaction :enabled
 
-      def call!
+      act do
         User.create!(name: "rolled")
         failure(:x)
       end
@@ -128,7 +128,7 @@ class TransactionTest < Minitest::Test
   def test_nested_case_uses_savepoint
     # arrange
     inner = build_case("Inner", parent: Lucid::Case::Command) do
-      def call!
+      act do
         User.create!(name: "B")
         failure(:inner)
       end
@@ -136,7 +136,7 @@ class TransactionTest < Minitest::Test
     outer = build_case("Outer", parent: Lucid::Case::Command) do
       attributes :inner
 
-      def call!
+      act do
         User.create!(name: "A")
         inner.call
         success
@@ -154,7 +154,7 @@ class TransactionTest < Minitest::Test
   def test_nested_exception_rolls_back_only_inner_when_rescued
     # arrange
     inner = build_case("Inner", parent: Lucid::Case::Command) do
-      def call!
+      act do
         User.create!(name: "B")
         raise "inner boom"
       end
@@ -162,7 +162,7 @@ class TransactionTest < Minitest::Test
     outer = build_case("Outer", parent: Lucid::Case::Command) do
       attributes :inner
 
-      def call!
+      act do
         User.create!(name: "A")
         begin
           inner.call

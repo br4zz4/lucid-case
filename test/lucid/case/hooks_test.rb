@@ -19,7 +19,7 @@ class HooksTest < Minitest::Test
       after_failure { log << [:failure, User.connection.transaction_open?] }
       after_commit { log << [:commit, User.connection.transaction_open?] }
 
-      define_method(:call!) do
+      act do
         log << [:body, User.connection.transaction_open?]
         outcome == :success ? success : failure(:x)
       end
@@ -119,7 +119,7 @@ class HooksTest < Minitest::Test
     received = []
     klass = build_case("Hooked", parent: Lucid::Case::Command) do
       after_success { |result| received << result }
-      def call! = success(id: 7)
+      act { success(id: 7) }
     end
 
     # act
@@ -138,7 +138,7 @@ class HooksTest < Minitest::Test
       after_failure :on_failure
       after_commit :on_commit
 
-      define_method(:call!) do
+      act do
         log << :body
         outcome == :success ? success : failure(:x)
       end
@@ -179,7 +179,7 @@ class HooksTest < Minitest::Test
       after_success { log << 1 }
       after_success { log << 2 }
 
-      def call! = success
+      act { success }
     end
 
     # act
@@ -199,7 +199,7 @@ class HooksTest < Minitest::Test
       after_success { log << [:success, User.connection.transaction_open?] }
       after_commit { log << [:commit, User.connection.transaction_open?] }
 
-      define_method(:call!) do
+      act do
         log << [:body, User.connection.transaction_open?]
         success
       end
@@ -223,7 +223,7 @@ class HooksTest < Minitest::Test
       after_failure { log << :failure }
       after_commit { log << :commit }
 
-      define_method(:call!) do
+      act do
         log << :body
         failure(:x)
       end

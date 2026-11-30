@@ -12,7 +12,7 @@ class TestHelpersTest < OutboxTest
   def charge_command(result: :ok)
     build_command("Payment::Charge") do
       attributes :payment
-      define_method(:call!) do
+      act do
         result == :ok ? success(payment: payment) : failure(:card_declined, payment: payment)
       end
     end
@@ -20,7 +20,7 @@ class TestHelpersTest < OutboxTest
 
   def emitting_command
     build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached, customer_id: 9)
         success
       end
@@ -104,7 +104,7 @@ class TestHelpersTest < OutboxTest
     # arrange
     command = build_command("Enrollment::Approve") do
       events :disabled
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act
@@ -194,7 +194,7 @@ class TestHelpersTest < OutboxTest
   def test_nested_captures_see_only_their_scope
     # arrange
     approve = approve_command
-    reject = build_command("Enrollment::Reject") { define_method(:call!) { failure(:rejected) } }
+    reject = build_command("Enrollment::Reject") { act { failure(:rejected) } }
     order = Order.create!(status: "pending")
     inner = nil
 
@@ -254,7 +254,7 @@ class TestHelpersTest < OutboxTest
     # arrange
     command = build_command("Users::Create") do
       attributes :params, :flag
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act
@@ -329,7 +329,7 @@ class TestHelpersTest < OutboxTest
     # arrange
     command = build_command("Enrollment::Approve") do
       events :disabled
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act

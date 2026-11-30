@@ -23,7 +23,7 @@ class StaleOnTest < OutboxTest
   def approve(name = "Enrollment::Approve", period: "2026-11", &block)
     build_command(name) do
       attributes :period
-      define_method(:call!) { success(period: period) }
+      act { success(period: period) }
       class_eval(&block) if block
     end
   end
@@ -35,7 +35,7 @@ class StaleOnTest < OutboxTest
     klass.class_eval do
       cache duration: 5.minutes
       attributes :period
-      def call!
+      act do
         self.class.calls += 1
         success(period: period, run: self.class.calls)
       end
@@ -117,7 +117,7 @@ class StaleOnTest < OutboxTest
 
   def test_default_on_is_success_and_failure_does_not_invalidate
     # arrange
-    command = build_command("Payment::Charge") { define_method(:call!) { failure(:card_declined) } }
+    command = build_command("Payment::Charge") { act { failure(:card_declined) } }
     query = evolution { stale_on command }
     warm(query)
 
@@ -130,7 +130,7 @@ class StaleOnTest < OutboxTest
 
   def test_on_failure_invalidates_after_case_rollback
     # arrange
-    command = build_command("Payment::Charge") { define_method(:call!) { failure(:card_declined) } }
+    command = build_command("Payment::Charge") { act { failure(:card_declined) } }
     query = evolution { stale_on command, on: :failure }
     warm(query)
 
@@ -144,7 +144,7 @@ class StaleOnTest < OutboxTest
   def test_on_any_invalidates_for_success_and_failure
     # arrange
     ok = approve
-    bad = build_command("Payment::Charge") { define_method(:call!) { failure(:card_declined) } }
+    bad = build_command("Payment::Charge") { act { failure(:card_declined) } }
     query = evolution do
       stale_on ok, on: :any
       stale_on bad, on: :any
@@ -166,7 +166,7 @@ class StaleOnTest < OutboxTest
     # arrange
     command = build_command("Payment::Charge") do
       attributes :reason
-      define_method(:call!) { failure(reason) }
+      act { failure(reason) }
     end
     query = evolution { stale_on command, on: :card_declined }
     warm(query)
@@ -185,7 +185,7 @@ class StaleOnTest < OutboxTest
     # arrange
     command = build_command("Payment::Charge") do
       attributes :reason
-      define_method(:call!) { failure(reason) }
+      act { failure(reason) }
     end
     query = evolution { stale_on command, on: %i[card_declined timeout] }
     warm(query)
@@ -295,7 +295,7 @@ class StaleOnTest < OutboxTest
   def test_custom_event_invalidates_after_commit
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached)
         success
       end
@@ -314,7 +314,7 @@ class StaleOnTest < OutboxTest
   def test_custom_event_by_string_name
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached)
         success
       end
@@ -347,7 +347,7 @@ class StaleOnTest < OutboxTest
     command = approve
     build_subscriber("Billing::OnApproved") do
       subscribe command
-      define_method(:call!) { success }
+      act { success }
     end
     query = evolution { stale_on command }
     warm(query)
@@ -398,7 +398,7 @@ class StaleOnTest < OutboxTest
     command = approve
     subscriber = build_subscriber("Billing::OnApproved") do
       subscribe command
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act

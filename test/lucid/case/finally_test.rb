@@ -18,7 +18,7 @@ class FinallyTest < Minitest::Test
     log = []
     klass = build_case("Ok", parent: Lucid::Case::Command) do
       finally { log << :finally }
-      define_method(:call!) { success(done: true) }
+      act { success(done: true) }
     end
 
     # act
@@ -34,7 +34,7 @@ class FinallyTest < Minitest::Test
     log = []
     klass = build_case("Ko", parent: Lucid::Case::Command) do
       finally { log << :finally }
-      define_method(:call!) { failure(:nope) }
+      act { failure(:nope) }
     end
 
     # act
@@ -50,7 +50,7 @@ class FinallyTest < Minitest::Test
     log = []
     klass = build_case("Boom", parent: Lucid::Case::Command) do
       finally { log << :finally }
-      define_method(:call!) { raise ArgumentError, "bad" }
+      act { raise ArgumentError, "bad" }
     end
 
     # act
@@ -67,7 +67,7 @@ class FinallyTest < Minitest::Test
     klass = build_case("Caught", parent: Lucid::Case::Command) do
       catch(Timeout::Error) { failure(:timeout) }
       finally { log << :finally }
-      define_method(:call!) { raise Timeout::Error, "slow" }
+      act { raise Timeout::Error, "slow" }
     end
 
     # act
@@ -85,7 +85,7 @@ class FinallyTest < Minitest::Test
     klass = build_case("Order", parent: Lucid::Case::Command) do
       catch(Timeout::Error) { log << :catch; failure(:timeout) }
       finally { log << :finally }
-      define_method(:call!) { raise Timeout::Error, "slow" }
+      act { raise Timeout::Error, "slow" }
     end
 
     # act
@@ -102,7 +102,7 @@ class FinallyTest < Minitest::Test
       finally(:a) { log << :a }
       finally(:b) { log << :b }
       finally { log << :c }
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act
@@ -117,7 +117,7 @@ class FinallyTest < Minitest::Test
     log = []
     klass = build_case("Tx", parent: Lucid::Case::Command) do
       finally { log << User.connection.transaction_open? }
-      define_method(:call!) do
+      act do
         log << User.connection.transaction_open?
         success
       end
@@ -135,7 +135,7 @@ class FinallyTest < Minitest::Test
     log = []
     klass = build_case("TxFail", parent: Lucid::Case::Command) do
       finally { log << User.connection.transaction_open? }
-      define_method(:call!) { failure(:x) }
+      act { failure(:x) }
     end
 
     # act
@@ -151,7 +151,7 @@ class FinallyTest < Minitest::Test
     klass = build_case("Selfie", parent: Lucid::Case::Command) do
       attributes :token
       finally { seen << [self.class, token] }
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act
@@ -172,7 +172,7 @@ class FinallyTest < Minitest::Test
       attributes :id
       cache :enabled
       finally { log << :finally }
-      define_method(:call!) { success(id: id) }
+      act { success(id: id) }
     end
 
     # act
@@ -187,7 +187,7 @@ class FinallyTest < Minitest::Test
     # arrange
     klass = build_case("Raising", parent: Lucid::Case::Command) do
       finally { raise IOError, "cleanup failed" }
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act
@@ -213,7 +213,7 @@ class FinallyTest < Minitest::Test
     log = []
     base = build_case("Base", parent: Lucid::Case::Command) do
       finally { log << :base }
-      define_method(:call!) { success }
+      act { success }
     end
     child = build_case("Child", parent: base) { finally { log << :child } }
 
@@ -266,7 +266,7 @@ class FinallyTest < Minitest::Test
     log = []
     klass = build_case("Report", parent: Lucid::Case::Query) do
       finally { log << :finally }
-      define_method(:call!) { success(rows: []) }
+      act { success(rows: []) }
     end
 
     # act
@@ -284,7 +284,7 @@ class FinallyTest < Minitest::Test
     klass = build_case("Logged", parent: Lucid::Case::Command) do
       logging :enabled
       finally(:release_lock) { nil }
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act
@@ -300,7 +300,7 @@ class FinallyTest < Minitest::Test
     Lucid::Case.configuration.logger = Logger.new(io)
     klass = build_case("Quiet", parent: Lucid::Case::Command) do
       finally(:release_lock) { nil }
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act

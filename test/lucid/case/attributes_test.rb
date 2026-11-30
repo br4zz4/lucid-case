@@ -5,7 +5,7 @@ class AttributesTest < Minitest::Test
     # arrange
     klass = build_case do
       attributes :a, :b
-      def call! = success(a: a, b: b)
+      act { success(a: a, b: b) }
     end
 
     # act
@@ -19,7 +19,7 @@ class AttributesTest < Minitest::Test
     # arrange
     klass = build_case do
       attributes :a
-      def call! = success(a: a)
+      act { success(a: a) }
     end
 
     # act
@@ -33,7 +33,7 @@ class AttributesTest < Minitest::Test
     # arrange
     klass = build_case do
       attributes :a
-      def call! = success(a: a)
+      act { success(a: a) }
     end
 
     # act
@@ -47,7 +47,7 @@ class AttributesTest < Minitest::Test
     # arrange
     klass = build_case do
       attributes :a
-      def call! = success(a: a)
+      act { success(a: a) }
     end
 
     # act
@@ -61,7 +61,7 @@ class AttributesTest < Minitest::Test
     # arrange
     klass = build_case do
       attributes :a
-      def call! = success(a: a)
+      act { success(a: a) }
     end
 
     # act
@@ -75,7 +75,7 @@ class AttributesTest < Minitest::Test
     # arrange
     klass = build_case do
       attribute :limit, default: 10
-      def call! = success(limit: limit)
+      act { success(limit: limit) }
     end
 
     # act
@@ -89,7 +89,7 @@ class AttributesTest < Minitest::Test
     # arrange
     klass = build_case do
       attribute :limit, default: 10
-      def call! = success(limit: limit)
+      act { success(limit: limit) }
     end
 
     # act
@@ -103,7 +103,7 @@ class AttributesTest < Minitest::Test
     # arrange
     klass = build_case do
       attribute :limit, default: 10
-      def call! = success(limit: limit)
+      act { success(limit: limit) }
     end
 
     # act
@@ -117,7 +117,7 @@ class AttributesTest < Minitest::Test
     # arrange
     klass = build_case do
       attributes :a, :b, default: 0
-      def call! = success(a: a, b: b)
+      act { success(a: a, b: b) }
     end
 
     # act
@@ -132,7 +132,7 @@ class AttributesTest < Minitest::Test
     counter = 0
     klass = build_case do
       attribute :token, default: -> { counter += 1 }
-      def call! = success(token: token)
+      act { success(token: token) }
     end
 
     # act
@@ -146,7 +146,7 @@ class AttributesTest < Minitest::Test
     # arrange
     klass = build_case do
       attribute :items, default: []
-      def call!
+      act do
         items << 1
         success(items: items)
       end
@@ -178,7 +178,7 @@ class AttributesTest < Minitest::Test
     # arrange
     klass = build_case do
       attributes :value
-      def call!
+      act do
         Thread.pass
         success(value: value)
       end
@@ -209,7 +209,7 @@ class AttributesTest < Minitest::Test
     base = build_case("Base") { attributes :a }
     child = build_case("Child", parent: base) do
       attributes :b
-      def call! = success(a: a, b: b)
+      act { success(a: a, b: b) }
     end
 
     # act

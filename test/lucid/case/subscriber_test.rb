@@ -18,7 +18,7 @@ class SubscriberTest < Minitest::Test
 
   def build_command(name = "Enrollment::Approve", &block)
     build_case(name, parent: Lucid::Case::Command) do
-      def call! = success
+      act { success }
       class_eval(&block) if block
     end
   end
@@ -65,7 +65,7 @@ class SubscriberTest < Minitest::Test
     # arrange
     seen = nil
     klass = build_case(parent: Lucid::Case::Subscriber) do
-      define_method(:call!) do
+      act do
         seen = event
         success
       end
@@ -92,7 +92,7 @@ class SubscriberTest < Minitest::Test
   def test_subscriber_rolls_back_on_failure
     # arrange
     klass = build_case(parent: Lucid::Case::Subscriber) do
-      def call!
+      act do
         User.create!(name: "Ana")
         failure(:nope)
       end
@@ -109,7 +109,7 @@ class SubscriberTest < Minitest::Test
   def test_subscriber_commits_on_success
     # arrange
     klass = build_case(parent: Lucid::Case::Subscriber) do
-      def call! = success(user: User.create!(name: "Ana"))
+      act { success(user: User.create!(name: "Ana")) }
     end
 
     # act
@@ -123,7 +123,7 @@ class SubscriberTest < Minitest::Test
     # arrange
     klass = build_case(parent: Lucid::Case::Subscriber) do
       transaction :disabled
-      def call!
+      act do
         User.create!(name: "Ana")
         failure(:nope)
       end
@@ -159,7 +159,7 @@ class SubscriberTest < Minitest::Test
     klass = build_case(parent: Lucid::Case::Subscriber) do
       catch(RuntimeError) { failure(:boom) }
       finally { log << :finally }
-      def call! = raise("x")
+      act { raise("x") }
     end
 
     # act
@@ -175,7 +175,7 @@ class SubscriberTest < Minitest::Test
     log = []
     klass = build_case(parent: Lucid::Case::Subscriber) do
       after_success { log << :after_success }
-      def call! = success
+      act { success }
     end
 
     # act

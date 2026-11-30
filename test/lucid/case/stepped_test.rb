@@ -259,7 +259,7 @@ class SteppedTest < Minitest::Test
       build_case(parent: Lucid::Case::Command) do
         step(:one) { success }
 
-        def call! = success
+        act { success }
       end
     end
   end
@@ -268,7 +268,7 @@ class SteppedTest < Minitest::Test
     # act / assert
     assert_raises(Lucid::Case::Error::AmbiguousDefinition) do
       build_case(parent: Lucid::Case::Command) do
-        def call! = success
+        act { success }
 
         step(:one) { success }
       end
@@ -278,7 +278,7 @@ class SteppedTest < Minitest::Test
   def test_step_after_inherited_call_raises
     # arrange
     parent = build_case("ParentWithCall", parent: Lucid::Case::Command) do
-      def call! = success
+      act { success }
     end
 
     # act / assert
@@ -295,7 +295,7 @@ class SteppedTest < Minitest::Test
 
     # act / assert
     assert_raises(Lucid::Case::Error::AmbiguousDefinition) do
-      build_case("ChildWithCall", parent: parent) { def call! = success }
+      build_case("ChildWithCall", parent: parent) { act { success } }
     end
   end
 
@@ -321,7 +321,7 @@ class SteppedTest < Minitest::Test
 
   def test_unstepped_case_is_not_stepped
     # arrange
-    klass = build_case(parent: Lucid::Case::Command) { def call! = success }
+    klass = build_case(parent: Lucid::Case::Command) { act { success } }
 
     # assert
     refute klass.stepped?

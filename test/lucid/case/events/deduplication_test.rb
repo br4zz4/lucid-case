@@ -42,7 +42,7 @@ class EventsDeduplicationTest < OutboxTest
     calls = 0
     build_subscriber("Billing::OnApproved") do
       subscribe target
-      define_method(:call!) do
+      act do
         calls += 1
         success
       end
@@ -94,7 +94,7 @@ class EventsDeduplicationTest < OutboxTest
     target = approve_command
     build_subscriber("Billing::OnApproved") do
       subscribe target
-      define_method(:call!) { raise ArgumentError, "boom" }
+      act { raise ArgumentError, "boom" }
     end
     row = record_event(target)
 
@@ -112,7 +112,7 @@ class EventsDeduplicationTest < OutboxTest
     calls = 0
     build_subscriber("Billing::OnApproved") do
       subscribe target
-      define_method(:call!) do
+      act do
         calls += 1
         raise ArgumentError, "flaky" if calls == 1
 
@@ -136,7 +136,7 @@ class EventsDeduplicationTest < OutboxTest
     calls = 0
     build_subscriber("Billing::OnApproved") do
       subscribe target
-      define_method(:call!) do
+      act do
         calls += 1
         failure(:not_billable)
       end
@@ -206,7 +206,7 @@ class EventsDeduplicationTest < OutboxTest
     build_subscriber("Billing::OnApproved") do
       transaction :disabled
       subscribe target
-      define_method(:call!) do
+      act do
         seen << ActiveRecord::Base.connection.select_value("SELECT COUNT(*) FROM lucid_case_deliveries").to_i
         success
       end
@@ -227,7 +227,7 @@ class EventsDeduplicationTest < OutboxTest
     build_subscriber("Billing::OnApproved") do
       transaction :disabled
       subscribe target
-      define_method(:call!) { raise ArgumentError, "boom" }
+      act { raise ArgumentError, "boom" }
     end
     row = record_event(target)
 
@@ -246,7 +246,7 @@ class EventsDeduplicationTest < OutboxTest
     build_subscriber("Billing::OnApproved") do
       transaction :disabled
       subscribe target
-      define_method(:call!) do
+      act do
         calls += 1
         raise ArgumentError, "flaky" if calls == 1
 
@@ -320,7 +320,7 @@ class EventsDeduplicationTest < OutboxTest
     calls = 0
     build_subscriber("Billing::OnApproved") do
       subscribe target
-      define_method(:call!) do
+      act do
         calls += 1
         raise ActiveRecord::RecordNotUnique, "from the body"
       end

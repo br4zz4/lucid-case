@@ -33,7 +33,7 @@ class GuardsTest < Minitest::Test
     klass = command do
       fail_if :class_full?
       def class_full? = true
-      def call! = raise("body must not run")
+      act { raise("body must not run") }
     end
 
     # act
@@ -54,7 +54,7 @@ class GuardsTest < Minitest::Test
       fail_if :class_full?
       def class_full? = true
 
-      def call!
+      act do
         self.class.executed = true
         success
       end
@@ -72,7 +72,7 @@ class GuardsTest < Minitest::Test
     klass = command do
       fail_if :class_full?
       def class_full? = false
-      def call! = success(done: true)
+      act { success(done: true) }
     end
 
     # act
@@ -138,7 +138,7 @@ class GuardsTest < Minitest::Test
     klass = command do
       fail_if :a?
       def a? = nil
-      def call! = success
+      act { success }
     end
 
     # act
@@ -350,7 +350,7 @@ class GuardsTest < Minitest::Test
       fail_if :a?, with: :expensive
       def a? = false
       def expensive = (calls << :expensive)
-      def call! = success
+      act { success }
     end
     calls = []
 
@@ -386,7 +386,7 @@ class GuardsTest < Minitest::Test
     # arrange
     klass = command do
       fail_if(:class_full) { false }
-      def call! = success(done: true)
+      act { success(done: true) }
     end
 
     # act
@@ -415,7 +415,7 @@ class GuardsTest < Minitest::Test
     # arrange
     translate(class_enrollment: { create: { nothing_to_do: "Nada a fazer" } })
     klass = command do
-      def call! = fail_with(:nothing_to_do, plan: [])
+      act { fail_with(:nothing_to_do, plan: []) }
     end
 
     # act
@@ -429,7 +429,7 @@ class GuardsTest < Minitest::Test
   def test_fail_with_message_option
     # arrange
     klass = command do
-      def call! = fail_with(:x, message: "y")
+      act { fail_with(:x, message: "y") }
     end
 
     # act
@@ -447,7 +447,7 @@ class GuardsTest < Minitest::Test
       fail_if :a?
       def a? = (calls << :a) && false
       def b? = (calls << :b) && false
-      def call! = success
+      act { success }
     end
     child = build_case("Child", parent: parent) { fail_if :b? }
     parent_calls = []
@@ -627,7 +627,7 @@ class GuardsTest < Minitest::Test
   def test_fail_with_errors_content_raises
     # arrange
     klass = command do
-      def call! = fail_with(:x, errors: [])
+      act { fail_with(:x, errors: []) }
     end
 
     # act / assert

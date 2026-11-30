@@ -6,7 +6,7 @@ class EventsLogTest < EventsTest
   def charge_command(logging: :enabled, &block)
     build_command("Payment::Charge") do
       logging logging
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached)
         success
       end
@@ -87,7 +87,7 @@ class EventsLogTest < EventsTest
     command = build_command("Payment::Charge") do
       logging :enabled
       transaction :disabled
-      define_method(:call!) { success(callback: -> {}) }
+      act { success(callback: -> {}) }
     end
 
     # act
@@ -130,7 +130,7 @@ class EventsLogTest < EventsTest
     command = build_command("Payment::Charge") do
       logging :disabled
       transaction :disabled
-      define_method(:call!) { success(callback: -> {}) }
+      act { success(callback: -> {}) }
     end
 
     # act

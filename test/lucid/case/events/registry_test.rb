@@ -17,7 +17,7 @@ class EventsRegistryTest < Minitest::Test
   end
 
   def build_command(name)
-    build_case(name, parent: Lucid::Case::Command) { def call! = success }
+    build_case(name, parent: Lucid::Case::Command) { act { success } }
   end
 
   def build_subscriber(name = "Billing::OnEvent", &block)

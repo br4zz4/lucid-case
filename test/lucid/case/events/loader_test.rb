@@ -138,7 +138,7 @@ class EventsLoaderTest < Minitest::Test
     write_file "app/models/enrollment/approve.rb", <<~RUBY
       module Enrollment
         class Approve < Lucid::Case::Command
-          def call! = success
+          act { success }
         end
       end
     RUBY

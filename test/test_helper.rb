@@ -216,7 +216,7 @@ class OutboxTest < EventsTest
     build_command("Enrollment::Approve") do
       logging logging
       attributes :enrollment
-      define_method(:call!) { success(enrollment: enrollment) }
+      act { success(enrollment: enrollment) }
     end
   end
 

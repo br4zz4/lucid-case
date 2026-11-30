@@ -10,7 +10,7 @@ class ValidationsTest < Minitest::Test
         attr_accessor :executed
       end
 
-      def call!
+      act do
         self.class.executed = true
         success(params: params)
       end
@@ -66,7 +66,7 @@ class ValidationsTest < Minitest::Test
       attributes :params
       validates :params, presence: true, kind: Hash
 
-      def call! = success
+      act { success }
     end
 
     # act
