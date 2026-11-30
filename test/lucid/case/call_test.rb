@@ -141,10 +141,10 @@ class CallTest < Minitest::Test
     klass = build_case("Empty")
 
     # act
-    action = -> { klass.call }
+    error = assert_raises(NotImplementedError) { klass.call }
 
     # assert
-    assert_raises(NotImplementedError, &action)
+    assert_equal "Empty must declare act or steps", error.message
   end
 
   def test_result_is_frozen_after_call
