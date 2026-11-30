@@ -542,8 +542,33 @@ class ActTest < EventsTest
     assert_equal "Users::Create must declare act or steps", error.message
   end
 
-  def test_call_bang_and_deprecator_are_removed
+  def test_case_with_only_call_bang_raises_not_implemented_error
     # arrange
+    klass = build_command("Users::Create") { def call! = success }
+
+    # act
+    error = assert_raises(NotImplementedError) { klass.call }
+
+    # assert
+    assert_equal "Users::Create must declare act or steps", error.message
+  end
+
+  def test_call_bang_alongside_act_is_a_plain_method_without_effect
+    # arrange
+    klass = build_command("Users::Create") do
+      act { success(a: 1) }
+
+      def call! = success(a: 2)
+    end
+
+    # act
+    result = klass.call
+
+    # assert
+    assert_equal 1, result[:a]
+  end
+
+  def test_call_bang_and_deprecator_are_removed
     # act
     deprecator = Lucid::Case.respond_to?(:deprecator)
     call_bang = Lucid::Case.new.respond_to?(:call!, true)

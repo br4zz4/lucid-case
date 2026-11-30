@@ -43,7 +43,6 @@ module Lucid
         def acting?
           !act_definition.nil?
         end
-
       end
 
       private

@@ -1,4 +1,6 @@
 require "test_helper"
+require "open3"
+require "rbconfig"
 
 class VersionTest < Minitest::Test
   def test_version_is_1_0_0
@@ -33,5 +35,17 @@ class VersionTest < Minitest::Test
     # assert
     refute_nil section
     assert_match(/event/i, section)
+  end
+
+  def test_loading_the_gem_writes_nothing_to_stderr
+    # arrange
+    lib = File.expand_path("../../../lib", __dir__)
+
+    # act
+    _out, err, status = Open3.capture3(RbConfig.ruby, "-I#{lib}", "-e", 'require "lucid/case"')
+
+    # assert
+    assert status.success?
+    assert_empty err
   end
 end
