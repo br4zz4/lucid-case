@@ -78,6 +78,19 @@ class CallTest < Minitest::Test
     assert_includes error.message, "NilCase"
   end
 
+  def test_non_result_return_message_names_call
+    # arrange
+    klass = build_case("X") do
+      def call! = :ok
+    end
+
+    # act
+    error = assert_raises(Lucid::Case::Error::UnexpectedResult) { klass.call }
+
+    # assert
+    assert_equal "X#call! must return success(...) or failure(...), got :ok", error.message
+  end
+
   def test_hash_return_raises_unexpected_result
     # arrange
     klass = build_case do
@@ -141,10 +154,10 @@ class CallTest < Minitest::Test
     klass = build_case("Empty")
 
     # act
-    action = -> { klass.call }
+    error = assert_raises(NotImplementedError) { klass.call }
 
     # assert
-    assert_raises(NotImplementedError, &action)
+    assert_equal "Empty must declare act or steps", error.message
   end
 
   def test_result_is_frozen_after_call

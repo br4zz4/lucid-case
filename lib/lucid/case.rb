@@ -26,6 +26,7 @@ require "lucid/case/hooks"
 require "lucid/case/instrumentation"
 require "lucid/case/logging"
 require "lucid/case/finally"
+require "lucid/case/acting"
 require "lucid/case/stepped"
 require "lucid/case/guards"
 require "lucid/case/catching"
@@ -34,14 +35,14 @@ require "lucid/case/cache"
 module Lucid
   # Base class of every use case.
   #
-  # Define the inputs with +attributes+ and the body with +call!+, returning
+  # Define the inputs with +attributes+ and the body with +act+ (or +step+s), returning
   # +success(...)+ or +failure(type, ...)+.
   #
   # @example
   #   class Users::Create < Lucid::Case
   #     attributes :params
   #
-  #     def call!
+  #     act do
   #       user = User.new(params)
   #       user.save ? success(user: user) : failure(:invalid, errors: user.errors)
   #     end
@@ -56,6 +57,7 @@ module Lucid
     include Hooks
     include Instrumentation
     include Logging
+    include Acting
     include Stepped
     include Guards
     include Catching
@@ -146,9 +148,9 @@ module Lucid
       end
     end
 
-    # Body of the case. Subclasses implement it.
+    # Deprecated body of the case; declare it with +act+ instead.
     def call!
-      raise NotImplementedError, "#{self.class.name} must implement call!"
+      raise NotImplementedError, "#{self.class.name} must declare act or steps"
     end
 
     private
@@ -179,7 +181,8 @@ module Lucid
     def lucid_ensure_result!(result)
       return if result.is_a?(Result)
 
-      raise Error::UnexpectedResult, "#{self.class.name}#call! must return success(...) or failure(...), got #{result.inspect}"
+      owner = self.class.acting? ? "#{self.class.name} act" : "#{self.class.name}#call!"
+      raise Error::UnexpectedResult, "#{owner} must return success(...) or failure(...), got #{result.inspect}"
     end
 
     # @return [Lucid::Case::Result] a successful result carrying +content+

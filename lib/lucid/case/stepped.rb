@@ -1,11 +1,11 @@
 module Lucid
   class Case
-    # Writes a case as an ordered pipeline of steps instead of +call!+.
+    # Writes a case as an ordered pipeline of steps instead of a single +act+.
     #
     # Each step returns +continue(**content)+ (keep going, accumulating content),
     # +skip_to(:step, **content)+ (jump forward) or +success+ / +failure+ (finish).
     # The final result carries the accumulated content (see +accumulate+ to turn that off).
-    # Define +call!+ or steps, never both.
+    # Declare +act+ or steps, never both.
     #
     # @example
     #   class Provisioning::Run < Lucid::Case::Command
@@ -28,12 +28,16 @@ module Lucid
       module ClassMethods
         # Declares a step. The block runs with the case as +self+.
         #
-        # @raise [Lucid::Case::Error::AmbiguousDefinition] when the case also defines +call!+
+        # @raise [Lucid::Case::Error::AmbiguousDefinition] when the case also declares +act+ or defines +call!+
         def step(name, &block)
           raise ArgumentError, "step #{name.inspect} needs a block" unless block
 
+          label = self.name || inspect
+          if act_definition
+            raise Error::AmbiguousDefinition, "#{label} declares act and cannot declare step #{name.inspect}"
+          end
           if instance_method(:call!).owner != Lucid::Case
-            raise Error::AmbiguousDefinition, "#{self.name} defines call! and cannot declare step #{name.inspect}"
+            raise Error::AmbiguousDefinition, "#{label} defines call! and cannot declare step #{name.inspect}"
           end
 
           self.step_definitions = (step_definitions + [[name.to_sym, block]]).freeze
@@ -42,9 +46,11 @@ module Lucid
         # @api private
         def method_added(method_name)
           super
-          return unless method_name == :call! && step_definitions.any?
+          return unless method_name == :call!
 
-          raise Error::AmbiguousDefinition, "#{name} declares steps and cannot define call!"
+          label = name || inspect
+          raise Error::AmbiguousDefinition, "#{label} declares act and cannot define call!" if act_definition
+          raise Error::AmbiguousDefinition, "#{label} declares steps and cannot define call!" if step_definitions.any?
         end
 
         def stepped?
@@ -77,6 +83,8 @@ module Lucid
       end
 
       def lucid_run_body
+        return lucid_run_act if self.class.acting?
+
         self.class.stepped? ? lucid_run_steps : call!
       end
 
