@@ -74,6 +74,13 @@ module Lucid
         new(input.to_h.merge(keywords)).call
       end
 
+      # Deprecator of the gem, registered in +Rails.application.deprecators+ as +:lucid_case+.
+      #
+      # @return [ActiveSupport::Deprecation]
+      def deprecator
+        @deprecator ||= ActiveSupport::Deprecation.new("1.0", "lucid-case")
+      end
+
       # @return [Lucid::Case::Configuration]
       def configuration
         @configuration ||= Configuration.new

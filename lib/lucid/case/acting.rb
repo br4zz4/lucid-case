@@ -44,6 +44,19 @@ module Lucid
         def acting?
           !act_definition.nil?
         end
+
+        # @api private
+        def method_added(method_name)
+          super
+          return unless method_name == :call! && self != Lucid::Case && !@lucid_call_deprecation_warned
+          return if act_definition || step_definitions.any?
+
+          @lucid_call_deprecation_warned = true
+          Lucid::Case.deprecator.warn(
+            "#{name || inspect} defines call!, which is deprecated and will be removed in lucid-case 1.0; " \
+            "declare the body with act do ... end"
+          )
+        end
       end
 
       private
