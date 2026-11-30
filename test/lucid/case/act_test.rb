@@ -487,6 +487,118 @@ class ActTest < EventsTest
     assert_equal :base, result[:from]
   end
 
+  def test_act_supports_early_return
+    # arrange
+    klass = build_command("Users::Create") do
+      attributes :blocked
+      act do
+        return failure(:blocked) if blocked
+
+        success
+      end
+    end
+
+    # act
+    blocked = klass.call(blocked: true)
+    allowed = klass.call(blocked: false)
+
+    # assert
+    assert blocked.failure?
+    assert_equal :blocked, blocked.type
+    assert allowed.success?
+  end
+
+  def test_act_supports_next_as_early_return
+    # arrange
+    klass = build_command("Users::Create") do
+      attributes :blocked
+      act do
+        next failure(:blocked) if blocked
+
+        success
+      end
+    end
+
+    # act
+    blocked = klass.call(blocked: true)
+    allowed = klass.call(blocked: false)
+
+    # assert
+    assert blocked.failure?
+    assert_equal :blocked, blocked.type
+    assert allowed.success?
+  end
+
+  def test_anonymous_class_act_twice_uses_inspect_in_message
+    # arrange
+    klass = Class.new(Lucid::Case::Command)
+    klass.act { success }
+
+    # act
+    error = assert_raises(Error::AmbiguousDefinition) { klass.act { success } }
+
+    # assert
+    assert_equal "#{klass.inspect} declares act more than once", error.message
+  end
+
+  def test_anonymous_class_act_after_step_uses_inspect_in_message
+    # arrange
+    klass = Class.new(Lucid::Case::Command)
+    klass.step(:a) { success }
+
+    # act
+    error = assert_raises(Error::AmbiguousDefinition) { klass.act { success } }
+
+    # assert
+    assert_equal "#{klass.inspect} declares steps and cannot declare act", error.message
+  end
+
+  def test_anonymous_class_step_after_act_uses_inspect_in_message
+    # arrange
+    klass = Class.new(Lucid::Case::Command)
+    klass.act { success }
+
+    # act
+    error = assert_raises(Error::AmbiguousDefinition) { klass.step(:a) { success } }
+
+    # assert
+    assert_equal "#{klass.inspect} declares act and cannot declare step :a", error.message
+  end
+
+  def test_anonymous_class_call_after_act_uses_inspect_in_message
+    # arrange
+    klass = Class.new(Lucid::Case::Command)
+    klass.act { success }
+
+    # act
+    error = assert_raises(Error::AmbiguousDefinition) do
+      klass.class_eval { def call! = success }
+    end
+
+    # assert
+    assert_equal "#{klass.inspect} declares act and cannot define call!", error.message
+  end
+
+  def test_act_in_subscriber_runs_inside_transaction
+    # arrange
+    seen = []
+    klass = build_subscriber("Billing::OnApproved") do
+      act do
+        seen << User.connection.transaction_open?
+        success
+      end
+    end
+    event = Lucid::Case::Event.new(
+      id: "e1", kind: :case, name: "enrollment.approve", source: "Enrollment::Approve", type: :ok, occurred_at: Time.now
+    )
+
+    # act
+    klass.call(event: event)
+
+    # assert
+    assert_equal [true], seen
+  end
+
   def test_case_without_body_raises_not_implemented_error
     # arrange
     klass = build_command("Users::Create")

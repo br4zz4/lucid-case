@@ -187,6 +187,47 @@ class CallDeprecationTest < Minitest::Test
     end
   end
 
+  def test_call_bang_after_act_raises_ambiguous_definition_not_deprecation
+    # arrange
+    Lucid::Case.deprecator.behavior = :raise
+
+    # act & assert
+    error = assert_raises(Lucid::Case::Error::AmbiguousDefinition) do
+      build_case("Mixed::Act") do
+        act { success }
+        def call! = success
+      end
+    end
+    refute_kind_of ActiveSupport::DeprecationException, error
+  end
+
+  def test_call_bang_after_step_raises_ambiguous_definition_not_deprecation
+    # arrange
+    Lucid::Case.deprecator.behavior = :raise
+
+    # act & assert
+    error = assert_raises(Lucid::Case::Error::AmbiguousDefinition) do
+      build_case("Mixed::Step") do
+        step(:only) { success }
+        def call! = success
+      end
+    end
+    refute_kind_of ActiveSupport::DeprecationException, error
+  end
+
+  def test_call_bang_after_act_or_step_emits_no_warning
+    # act
+    [
+      -> { build_case("Mixed::ActWarn") { act { success }; def call! = success } },
+      -> { build_case("Mixed::StepWarn") { step(:only) { success }; def call! = success } }
+    ].each do |definition|
+      assert_raises(Lucid::Case::Error::AmbiguousDefinition, &definition)
+    end
+
+    # assert
+    assert_empty @messages
+  end
+
   def test_railtie_registers_the_deprecator_in_the_app
     # arrange
     initializer = Lucid::Case::Railtie.initializers.find { |i| i.name == "lucid_case.deprecator" }
