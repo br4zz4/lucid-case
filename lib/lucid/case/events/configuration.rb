@@ -5,15 +5,13 @@ module Lucid
       #
       # @example
       #   Lucid::Case.configure do |config|
-      #     config.events.recording = :enabled
+      #     config.events.store = :outbox
       #     config.events.retention = 7.days
       #   end
       class Configuration
         SWITCHES = %i[enabled disabled].freeze
         STORES = %i[outbox inline].freeze
 
-        # @return [Symbol] +:disabled+ (default) or +:enabled+: whether commands record Events
-        attr_reader :recording
         # @return [Symbol] +:outbox+ (default) or +:inline+
         attr_reader :store
         # @return [Symbol, #publish] +:active_job+ (default) or an object that responds to +publish(event)+
@@ -47,7 +45,6 @@ module Lucid
 
         def initialize
           @observers = []
-          @recording = :disabled
           @store = :outbox
           @transport = :active_job
           @queue = :default
@@ -62,10 +59,6 @@ module Lucid
           @load_paths = %w[app/models]
           @context = nil
           @around_delivery = nil
-        end
-
-        def recording=(value)
-          @recording = switch!(:recording, value)
         end
 
         def purge=(value)

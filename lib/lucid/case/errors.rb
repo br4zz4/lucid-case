@@ -38,6 +38,15 @@ module Lucid
       # Raised when the payload of an Event cannot be serialized.
       class UnserializableEvent < Error; end
 
+      # Raised when a Subscriber asks for an attribute the event does not carry (at recording time, or at delivery for an old event).
+      class MissingEventPayload < Error; end
+
+      # Raised when a Subscriber of a Case or Step event asks for an attribute that matches +filter_parameters+.
+      class SensitivePayload < Error; end
+
+      # Raised when the validations of a Subscriber fail: the payload of the event is wrong, which is a bug, not a business failure.
+      class InvalidEventPayload < Error; end
+
       # Raised by +relay_pending+ after a batch in which a transport failed.
       class RelayFailed < Error; end
     end

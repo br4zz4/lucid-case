@@ -8,7 +8,7 @@ module Lucid
     # @example
     #   Lucid::Case::Event.from_h(event.to_h) == event # => true
     class Event
-      FIELDS = %i[id kind name source step type success input content context occurred_at].freeze
+      FIELDS = %i[id kind name source step type success payload context occurred_at].freeze
       SYMBOL_FIELDS = %i[kind step type].freeze
 
       # @return [String] UUID, stable across deliveries (use it for idempotency)
@@ -23,16 +23,15 @@ module Lucid
       attr_reader :step
       # @return [Symbol, nil] +:ok+ or the failure type; +nil+ in a Custom event
       attr_reader :type
-      # @return [Hash] attributes of the case (filtered by +filter_parameters+)
-      attr_reader :input
-      # @return [Hash] content of the result, the step or the +emit+
-      attr_reader :content
+      # @return [Hash] the keys the subscribers asked for (+attributes+ of each Subscriber), taken from the result,
+      #   the step or the +emit+
+      attr_reader :payload
       # @return [Hash] value of +config.events.context+ at recording time
       attr_reader :context
       # @return [Time]
       attr_reader :occurred_at
 
-      def initialize(id:, kind:, name:, source:, occurred_at:, step: nil, type: nil, success: true, input: {}, content: {}, context: {})
+      def initialize(id:, kind:, name:, source:, occurred_at:, step: nil, type: nil, success: true, payload: {}, context: {})
         @id = id
         @kind = kind.to_sym
         @name = name.to_s
@@ -40,8 +39,7 @@ module Lucid
         @step = step&.to_sym
         @type = type&.to_sym
         @success = success ? true : false
-        @input = input
-        @content = content
+        @payload = payload
         @context = context
         @occurred_at = occurred_at
         freeze
@@ -51,11 +49,11 @@ module Lucid
         @success
       end
 
-      # @return [Hash{Symbol => Object}] JSON-friendly representation; records in +input+ and +content+ are GlobalIDs
+      # @return [Hash{Symbol => Object}] JSON-friendly representation; records in +payload+ are GlobalIDs
       def to_h
         {
           id: id, kind: kind.to_s, name: name, source: source, step: step&.to_s, type: type&.to_s,
-          success: success?, input: Event.dump(input), content: Event.dump(content), context: Event.dump(context),
+          success: success?, payload: Event.dump(payload), context: Event.dump(context),
           occurred_at: occurred_at.utc.iso8601(6)
         }
       end
@@ -67,7 +65,7 @@ module Lucid
         new(
           id: data[:id], kind: data[:kind], name: data[:name], source: data[:source], step: data[:step],
           type: data[:type], success: data.fetch(:success, true),
-          input: load(data[:input]), content: load(data[:content]), context: load(data[:context]), occurred_at: parse_time(data[:occurred_at])
+          payload: load(data[:payload]), context: load(data[:context]), occurred_at: parse_time(data[:occurred_at])
         )
       end
 

@@ -7,7 +7,7 @@ module Lucid
       module Observation
         module_function
 
-        # @param event [Lucid::Case::Event]
+        # @param event [Lucid::Case::Events::ObservedEvent] the Event with the +input+ and +content+ of the case
         # @param command [Lucid::Case] the Command instance that produced +event+
         # @param result [Lucid::Case::Result, Object, nil] the result (or step outcome) behind +event+
         def notify(event:, command:, result:)

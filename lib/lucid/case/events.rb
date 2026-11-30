@@ -1,5 +1,8 @@
 require "active_job"
 require "lucid/case/events/serializer"
+require "lucid/case/events/observed_event"
+require "lucid/case/events/payload"
+require "lucid/case/events/emitting"
 require "lucid/case/events/dispatcher"
 require "lucid/case/events/inline_store"
 require "lucid/case/events/log"
@@ -14,24 +17,34 @@ require "lucid/case/events/cursor"
 
 module Lucid
   class Case
-    # Records an Event for every Command call (Case event), for assigned steps (Step event) and for +emit+
-    # (Custom event), in the same transaction as the Command's data.
+    # Records an Event when a Command ends (Case event), when a step ends (Step event) and for +emit+ and +emits+
+    # (Custom event), in the same transaction as the Command's data, but only when some Subscriber wants it.
     #
-    # Off by default: turn it on with +config.events.recording = :enabled+ or +events :enabled+ in a Command.
+    # The payload of the Event is what the Subscribers ask for: the union of their +attributes+, taken from the result
+    # of the case, the step or the +emit+. The +input+ of the case never goes in an Event.
     #
     # @example
     #   class Payment::Charge < Lucid::Case::Command
-    #     events :enabled
-    #     event_payload { |result| { payment_id: result[:payment].id } }
+    #     emits :limit_reached, on: :over_limit, payload: %i[customer_id]
     #
     #     act do
     #       emit(:credit_limit_reached, customer_id: payment.customer_id) if payment.customer.at_limit?
     #       success(payment: payment)
     #     end
     #   end
+    #
+    #   class Billing::OnCharged < Lucid::Case::Subscriber
+    #     subscribe Payment::Charge
+    #     attributes :payment
+    #   end
     module Events
       autoload :DeliveryJob, "lucid/case/events/delivery_job"
       autoload :OrderedDeliveryJob, "lucid/case/events/ordered_delivery_job"
+
+      # @api private
+      def self.configuration_events
+        Lucid::Case.configuration.events
+      end
 
       # @return [#publish] the configured transport
       def self.transport
@@ -89,68 +102,37 @@ module Lucid
 
       def self.included(base)
         base.extend(ClassMethods)
-        base.class_attribute :events_setting, instance_accessor: false, instance_predicate: false, default: nil
-        base.class_attribute :event_payload_block, instance_accessor: false, instance_predicate: false, default: nil
+        base.extend(Emitting::ClassMethods)
+        base.class_attribute :event_emissions, instance_accessor: false, instance_predicate: false, default: [].freeze
       end
 
       module ClassMethods
-        # Turns event recording on or off for this Command, overriding +config.events.recording+.
-        #
-        # @param value [Symbol] +:enabled+ or +:disabled+
-        def events(value)
-          Lucid::Case::Configuration.switch!(:events, value)
-          declare_side_effect!("events")
-          self.events_setting = value
-        end
-
-        # Shapes the content of the Case event: the block receives the result and returns a Hash.
-        # The event then carries no input.
-        def event_payload(&block)
-          raise ArgumentError, "event_payload needs a block" unless block
-
-          declare_side_effect!("event_payload")
-          self.event_payload_block = block
-        end
-
-        # @return [Boolean] whether this Command records Events right now
-        def events_recording?
-          return false unless command?
-          return events_setting == :enabled unless events_setting.nil?
-
-          Events::Recorder.capturing? || Lucid::Case.configuration.events.recording == :enabled
-        end
       end
 
       private
 
-      # Records a Custom event, published after the transaction commits.
+      # Records a Custom event, published after the transaction commits, with the keys the Subscribers ask for.
       #
       # @raise [Lucid::Case::Error::EmitOutsideCommand] when the case is not a Command
       def emit(name, **content)
         raise Error::EmitOutsideCommand, "#{self.class.name} is a #{self.class.kind}: only Commands can emit events" unless self.class.command?
+
         lucid_trigger_stale(kind: :custom, name: name.to_s, step: nil, type: nil, success: true, input: {}, content: content)
         lucid_observe(kind: :custom, name: name.to_s, step: nil, type: nil, success: true, input: {}, content: content, result: nil)
-        return unless self.class.events_recording?
-
-        lucid_record_event(kind: :custom, name: name.to_s, type: nil, success: true, input: {}, content: content)
+        lucid_publish(kind: :custom, name: name.to_s, step: nil, type: nil, success: true, content: content)
       end
 
       def lucid_record_case_event(result)
         return unless self.class.command?
 
-        lucid_trigger_stale(kind: :case, name: Events.event_name(self.class), step: nil, type: result.type, success: result.success?,
-                            input: attribute_values, content: result.content)
-        lucid_observe(kind: :case, name: Events.event_name(self.class), step: nil, type: result.type, success: result.success?,
-                      input: attribute_values, content: result.content, result: result)
-        return unless self.class.events_recording?
-
-        block = self.class.event_payload_block
-        input = block ? {} : Lucid::Case.configuration.parameter_filter.filter(Serializer.normalize(attribute_values))
-        content = block ? instance_exec(result, &block) : result.content
-        lucid_record_event(kind: :case, name: Events.event_name(self.class), type: result.type, success: result.success?, input: input, content: content)
+        name = Events.event_name(self.class)
+        lucid_trigger_stale(kind: :case, name: name, step: nil, type: result.type, success: result.success?, input: attribute_values, content: result.content)
+        lucid_observe(kind: :case, name: name, step: nil, type: result.type, success: result.success?, input: attribute_values, content: result.content, result: result)
+        lucid_publish(kind: :case, name: name, step: nil, type: result.type, success: result.success?, content: result.content, sensitive: true)
+        lucid_publish_emissions(result)
       end
 
-      def lucid_record_step_event(name, outcome)
+      def lucid_record_step_event(name, outcome, accumulated = {})
         return unless self.class.command?
         return unless outcome.is_a?(Result) || outcome.is_a?(Stepped::Directive)
         return if outcome.is_a?(Result) && outcome.failure?
@@ -158,20 +140,17 @@ module Lucid
         event_name = Events.event_name(self.class)
         lucid_trigger_stale(kind: :step, name: event_name, step: name, type: :ok, success: true, input: attribute_values, content: outcome.content)
         lucid_observe(kind: :step, name: event_name, step: name, type: :ok, success: true, input: attribute_values, content: outcome.content, result: outcome)
-        return unless self.class.events_recording?
-        return if !Recorder.capturing? && Registry.matching(kind: :step, name: event_name, step: name, type: :ok, success: true).empty?
-
         type = outcome.is_a?(Result) ? outcome.type : :ok
-        lucid_record_event(kind: :step, name: event_name, step: name, type: type, success: true, input: {}, content: outcome.content)
+        lucid_publish(kind: :step, name: event_name, step: name, type: type, success: true, content: outcome.content, sensitive: true)
+        lucid_publish_step_emissions(name, accumulated.merge(outcome.content)) if outcome.is_a?(Stepped::Directive)
       end
 
       def lucid_observe(kind:, name:, step:, type:, success:, input:, content:, result:)
-        return if self.class.events_setting == :disabled
         return unless Observation.observed?
 
         context = Lucid::Case.configuration.events.context&.call || {}
-        event = Event.new(id: SecureRandom.uuid, kind: kind, name: name, source: self.class.name, step: step, type: type, success: success,
-                          input: input, content: content, context: context, occurred_at: Time.current)
+        event = ObservedEvent.new(id: SecureRandom.uuid, kind: kind, name: name, source: self.class.name, step: step, type: type, success: success,
+                                  input: input, content: content, context: context, occurred_at: Time.current)
         Observation.notify(event: event, command: self, result: result)
       end
 
@@ -179,15 +158,47 @@ module Lucid
         subscriptions = Registry.matching(kind: kind, name: name, step: step, type: type, success: success, in_process: true)
         return if subscriptions.empty?
 
-        event = Event.new(id: SecureRandom.uuid, kind: kind, name: name, source: self.class.name, step: step, type: type, success: success,
-                          input: input, content: content, occurred_at: Time.current)
+        event = ObservedEvent.new(id: SecureRandom.uuid, kind: kind, name: name, source: self.class.name, step: step, type: type, success: success,
+                                  input: input, content: content, context: {}, occurred_at: Time.current)
         ActiveRecord.after_all_transactions_commit { subscriptions.each { |subscription| subscription.handler.call(event) } }
       end
 
-      def lucid_record_event(kind:, name:, type:, success:, input:, content:, step: nil)
-        config = Lucid::Case.configuration.events
+      # Records the Event when a Subscriber wants it (or a test is capturing), with the payload they ask for.
+      def lucid_publish(kind:, name:, step:, type:, success:, content:, sensitive: false)
+        subscriptions = Registry.matching(kind: kind, name: name, step: step, type: type, success: success)
+        return if subscriptions.empty? && !Recorder.capturing?
+
+        payload = Payload.requested(subscriptions, content, event: name, source: self.class.name, sensitive: sensitive)
+        lucid_record_event(kind: kind, name: name, type: type, success: success, payload: payload, step: step)
+      end
+
+      def lucid_publish_emissions(result)
+        self.class.event_emissions.each do |emission|
+          next unless emission.on && emission.matches_result?(result)
+
+          lucid_publish_emission(emission, result.content, result)
+        end
+      end
+
+      def lucid_publish_step_emissions(step_name, content)
+        self.class.event_emissions.each do |emission|
+          lucid_publish_emission(emission, content, nil) if emission.after == step_name
+        end
+      end
+
+      def lucid_publish_emission(emission, content, result)
+        subscriptions = Registry.matching(kind: :custom, name: emission.name.to_s, step: nil, type: nil, success: true)
+        return if subscriptions.empty? && !Recorder.capturing?
+
+        payload = emission.payload_for(self, content, result)
+        Payload.check_declared(subscriptions, payload, event: emission.name.to_s, source: self.class.name)
+        lucid_record_event(kind: :custom, name: emission.name.to_s, type: nil, success: true, payload: payload)
+      end
+
+      def lucid_record_event(kind:, name:, type:, success:, payload:, step: nil)
+        config = Lucid::Case::Events.configuration_events
         context = config.context&.call || {}
-        event = lucid_build_event(kind, name, step, type, success, input, content, context)
+        event = lucid_build_event(kind, name, step, type, success, payload, context)
         (@lucid_recorded_events ||= []) << event
         lucid_log(Events::Log.recorded(event))
         return Recorder.record(event) if Recorder.capturing?
@@ -196,20 +207,20 @@ module Lucid
         event
       end
 
-      def lucid_build_event(kind, name, step, type, success, input, content, context)
-        input, content, context = lucid_round_trip(input, content, context)
+      def lucid_build_event(kind, name, step, type, success, payload, context)
+        payload, context = lucid_round_trip(payload, context)
         Event.new(id: SecureRandom.uuid, kind: kind, name: name, source: self.class.name, step: step, type: type, success: success,
-                  input: input, content: content, context: context, occurred_at: Time.current)
+                  payload: payload, context: context, occurred_at: Time.current)
       rescue ActiveJob::SerializationError => error
         lucid_log(Events::Log.not_recorded(name), level: :error) unless self.class.transactional?
         raise Error::UnserializableEvent, "event #{name.inspect} of #{self.class.name} has a payload that cannot be serialized: #{error.message}"
       end
 
-      def lucid_round_trip(input, content, context)
-        Serializer.round_trip(input, content, context)
+      def lucid_round_trip(payload, context)
+        Serializer.round_trip(payload, context)
       rescue ActiveJob::DeserializationError
-        Serializer.dump(input, content, context)
-        [Serializer.normalize(input), Serializer.normalize(content), Serializer.normalize(context)]
+        Serializer.dump(payload, context)
+        [Serializer.normalize(payload), Serializer.normalize(context)]
       end
 
       def lucid_log_events_kept

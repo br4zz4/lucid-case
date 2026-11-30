@@ -5,8 +5,8 @@ module Lucid
     # Assertions for the Events a block of code records. Include it in a Minitest or ActiveSupport::TestCase.
     #
     # Events are captured when they are recorded: nothing is persisted or delivered, no table is needed, and it
-    # works inside transactional tests. Commands record while capturing even with +recording = :disabled+,
-    # unless they declare +events :disabled+.
+    # works inside transactional tests. Commands record while capturing even when nobody subscribed, with an
+    # empty payload.
     #
     # @example
     #   require "lucid/case/test_helpers"
@@ -15,7 +15,7 @@ module Lucid
     #     include Lucid::Case::TestHelpers
     #
     #     test "emits" do
-    #       assert_event(Enrollment::Approve, type: :ok, content: { enrollment: enrollment }) { Enrollment::Approve.call(enrollment: enrollment) }
+    #       assert_event(Enrollment::Approve, type: :ok, payload: { enrollment: enrollment }) { Enrollment::Approve.call(enrollment: enrollment) }
     #     end
     #   end
     module TestHelpers
@@ -24,21 +24,21 @@ module Lucid
         Events::Recorder.capture(&block)
       end
 
-      # Passes when some Event recorded in the block matches. +content+ and +input+ match as subsets.
+      # Passes when some Event recorded in the block matches. +payload+ matches as a subset.
       #
       # @param target [Class, Symbol, String] a Command class (Case event; with +step:+ a Step event) or a Custom event name
       # @return [Lucid::Case::Event] the first matching Event
-      def assert_event(target, type: nil, content: nil, input: nil, step: nil, &block)
+      def assert_event(target, type: nil, payload: nil, step: nil, &block)
         events = capture_events(&block)
-        found = Events::Recorder.matching(events, target, type: type, content: content, input: input, step: step)
-        assert found.any?, "expected an event #{target.inspect} (type: #{type.inspect}, content: #{content.inspect}); recorded: #{lucid_event_names(events)}"
+        found = Events::Recorder.matching(events, target, type: type, payload: payload, step: step)
+        assert found.any?, "expected an event #{target.inspect} (type: #{type.inspect}, payload: #{payload.inspect}); recorded: #{lucid_event_names(events)}"
         found.first
       end
 
       # Passes when no Event recorded in the block matches.
-      def assert_no_event(target, type: nil, content: nil, input: nil, step: nil, &block)
+      def assert_no_event(target, type: nil, payload: nil, step: nil, &block)
         events = capture_events(&block)
-        found = Events::Recorder.matching(events, target, type: type, content: content, input: input, step: step)
+        found = Events::Recorder.matching(events, target, type: type, payload: payload, step: step)
         assert found.empty?, "expected no event #{target.inspect}, but recorded: #{lucid_event_names(found)}"
       end
 
