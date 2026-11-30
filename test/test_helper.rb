@@ -7,8 +7,6 @@ require "stringio"
 require "active_support/testing/time_helpers"
 require "minitest/autorun"
 
-Lucid::Case.deprecator.behavior = :silence
-
 GlobalID.app = "lucid-case-test"
 ActiveJob::Base.queue_adapter = :test
 

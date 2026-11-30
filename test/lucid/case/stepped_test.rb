@@ -253,52 +253,6 @@ class SteppedTest < Minitest::Test
     assert_raises(ArgumentError) { build_case(parent: Lucid::Case::Command) { step(:one) } }
   end
 
-  def test_call_defined_after_step_raises
-    # act / assert
-    assert_raises(Lucid::Case::Error::AmbiguousDefinition) do
-      build_case(parent: Lucid::Case::Command) do
-        step(:one) { success }
-
-        act { success }
-      end
-    end
-  end
-
-  def test_step_defined_after_call_raises
-    # act / assert
-    assert_raises(Lucid::Case::Error::AmbiguousDefinition) do
-      build_case(parent: Lucid::Case::Command) do
-        act { success }
-
-        step(:one) { success }
-      end
-    end
-  end
-
-  def test_step_after_inherited_call_raises
-    # arrange
-    parent = build_case("ParentWithCall", parent: Lucid::Case::Command) do
-      act { success }
-    end
-
-    # act / assert
-    assert_raises(Lucid::Case::Error::AmbiguousDefinition) do
-      build_case("ChildWithStep", parent: parent) { step(:one) { success } }
-    end
-  end
-
-  def test_call_after_inherited_step_raises
-    # arrange
-    parent = build_case("ParentWithStep", parent: Lucid::Case::Command) do
-      step(:one) { success }
-    end
-
-    # act / assert
-    assert_raises(Lucid::Case::Error::AmbiguousDefinition) do
-      build_case("ChildWithCall", parent: parent) { act { success } }
-    end
-  end
-
   def test_child_inherits_steps_without_leaking_to_base
     # arrange
     base = build_case("BaseSteps", parent: Lucid::Case::Command) do

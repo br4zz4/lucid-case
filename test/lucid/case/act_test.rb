@@ -394,60 +394,6 @@ class ActTest < EventsTest
     assert_equal "Users::Create declares act and cannot declare step :a", error.message
   end
 
-  def test_act_after_call_raises_ambiguous_definition
-    # act
-    error = assert_raises(Error::AmbiguousDefinition) do
-      build_command("Users::Create") do
-        def call! = success
-
-        act { success }
-      end
-    end
-
-    # assert
-    assert_equal "Users::Create defines call! and cannot declare act", error.message
-  end
-
-  def test_act_after_inherited_call_raises_ambiguous_definition
-    # arrange
-    parent = build_command("Users::Base") { def call! = success }
-
-    # act
-    error = assert_raises(Error::AmbiguousDefinition) do
-      build_case("Users::Create", parent: parent) { act { success } }
-    end
-
-    # assert
-    assert_equal "Users::Create defines call! and cannot declare act", error.message
-  end
-
-  def test_call_after_act_raises_ambiguous_definition
-    # act
-    error = assert_raises(Error::AmbiguousDefinition) do
-      build_command("Users::Create") do
-        act { success }
-
-        def call! = success
-      end
-    end
-
-    # assert
-    assert_equal "Users::Create declares act and cannot define call!", error.message
-  end
-
-  def test_call_in_subclass_after_inherited_act_raises_ambiguous_definition
-    # arrange
-    parent = build_command("Users::Base") { act { success } }
-
-    # act
-    error = assert_raises(Error::AmbiguousDefinition) do
-      build_case("Users::Create", parent: parent) { def call! = success }
-    end
-
-    # assert
-    assert_equal "Users::Create declares act and cannot define call!", error.message
-  end
-
   def test_act_twice_in_same_class_raises_ambiguous_definition
     # act
     error = assert_raises(Error::AmbiguousDefinition) do
@@ -565,20 +511,6 @@ class ActTest < EventsTest
     assert_equal "#{klass.inspect} declares act and cannot declare step :a", error.message
   end
 
-  def test_anonymous_class_call_after_act_uses_inspect_in_message
-    # arrange
-    klass = Class.new(Lucid::Case::Command)
-    klass.act { success }
-
-    # act
-    error = assert_raises(Error::AmbiguousDefinition) do
-      klass.class_eval { def call! = success }
-    end
-
-    # assert
-    assert_equal "#{klass.inspect} declares act and cannot define call!", error.message
-  end
-
   def test_act_in_subscriber_runs_inside_transaction
     # arrange
     seen = []
@@ -608,5 +540,41 @@ class ActTest < EventsTest
 
     # assert
     assert_equal "Users::Create must declare act or steps", error.message
+  end
+
+  def test_case_with_only_call_bang_raises_not_implemented_error
+    # arrange
+    klass = build_command("Users::Create") { def call! = success }
+
+    # act
+    error = assert_raises(NotImplementedError) { klass.call }
+
+    # assert
+    assert_equal "Users::Create must declare act or steps", error.message
+  end
+
+  def test_call_bang_alongside_act_is_a_plain_method_without_effect
+    # arrange
+    klass = build_command("Users::Create") do
+      act { success(a: 1) }
+
+      def call! = success(a: 2)
+    end
+
+    # act
+    result = klass.call
+
+    # assert
+    assert_equal 1, result[:a]
+  end
+
+  def test_call_bang_and_deprecator_are_removed
+    # act
+    deprecator = Lucid::Case.respond_to?(:deprecator)
+    call_bang = Lucid::Case.new.respond_to?(:call!, true)
+
+    # assert
+    refute deprecator
+    refute call_bang
   end
 end

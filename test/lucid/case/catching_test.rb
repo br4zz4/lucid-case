@@ -176,7 +176,7 @@ class CatchingTest < Minitest::Test
     assert_equal :other, result.type
   end
 
-  def test_catch_in_case_with_call_bang
+  def test_catch_in_case_with_act
     # arrange
     klass = build_case(parent: Lucid::Case::Command) do
       act { raise(ArgumentError, "bad") }
