@@ -1,11 +1,14 @@
 module Lucid
   class Case
-    # Handles exceptions raised by +call!+ or a step.
+    # Handles exceptions raised by +act+ or a step.
     #
     # The handler may return a Result (it becomes the outcome); otherwise the outcome is
     # +failure(:exception, error: e)+. Exceptions with no matching +catch+ propagate.
+    # By convention, declare it after the body and before +finally+.
     #
     # @example
+    #   act { success(rows: import.run) }
+    #
     #   catch(Timeout::Error) { |ctx| failure(:timeout, error: ctx.error.message) }
     module Catching
       Context = Struct.new(:error, :case)

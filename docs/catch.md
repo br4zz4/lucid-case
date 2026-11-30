@@ -1,17 +1,17 @@
 # Catch and finally
 
-`catch` turns an exception raised by a case into a result. It works the same with `call!` and with [steps](steps.md).
+`catch` turns an exception raised by a case into a result. It works the same with `act` and with [steps](steps.md). By convention, declare it after the body and before `finally`: body → `catch` → `finally`.
 
 ```ruby
 class Orders::Charge < Lucid::Case::Command
   attributes :order
 
-  catch(Gateway::Timeout) { |ctx| failure(:gateway_unavailable, error: ctx.error.message) }
-
-  def call!
+  act do
     Gateway.charge(order)
     success(order: order)
   end
+
+  catch(Gateway::Timeout) { |ctx| failure(:gateway_unavailable, error: ctx.error.message) }
 end
 ```
 
@@ -36,15 +36,15 @@ With both of these, a `Net::ReadTimeout` is logged by the second handler and sti
 class Imports::Run < Lucid::Case::Command
   attributes :import
 
-  finally(:release_lock) { lock.release }
-
-  catch(Timeout::Error) { |ctx| failure(:timeout, error: ctx.error.message) }
-
-  def call!
+  act do
     lock.acquire
     success(rows: import.run)
   end
+
+  catch(Timeout::Error) { |ctx| failure(:timeout, error: ctx.error.message) }
+
+  finally(:release_lock) { lock.release }
 end
 ```
 
-The blocks run in the order they were declared, after the transaction has closed and after any `catch` handler, so the result is already decided and a `finally` cannot change it. The name is optional and only shows up in the log. If a `finally` block raises, that exception goes up. When the result comes from the cache, nothing runs, `finally` included. It works in commands and queries, with `call!` or steps.
+The blocks run in the order they were declared, after the transaction has closed and after any `catch` handler, so the result is already decided and a `finally` cannot change it. The name is optional and only shows up in the log. If a `finally` block raises, that exception goes up. When the result comes from the cache, nothing runs, `finally` included. It works in commands and queries, with `act` or steps.

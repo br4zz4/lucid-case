@@ -8,15 +8,13 @@ class Dashboard::Evolution < Lucid::Case::Query
 
   attributes :period
 
-  def call!
-    success(points: Evolution.build(period))
-  end
+  act { success(points: Evolution.build(period)) }
 end
 ```
 
 `cache :enabled` and `cache :disabled` override the global `config.cache`. `duration:` turns caching on if you gave no mode, and defaults to `config.cache_duration`. `version:` starts at 1 and is part of the key, so bump it on deploy to drop every entry of that case. `cache` on a command raises `CacheOnCommand`.
 
-Only successful results are stored. On a hit nothing runs: no validation, no `call!`, no hooks. The stored result comes back as it is. It went through the store's serialization, so ActiveRecord objects inside it are a snapshot and are not reloaded. Cache plain data.
+Only successful results are stored. On a hit nothing runs: no validation, no `act`, no steps, no hooks. The stored result comes back as it is. It went through the store's serialization, so ActiveRecord objects inside it are a snapshot and are not reloaded. Cache plain data.
 
 ## Key
 

@@ -4,7 +4,7 @@ module Lucid
     #
     # A guard is a predicate declared with +fail_if+. When it holds, the case returns
     # +failure(type, errors: [message], **extras)+ and nothing else runs. Guards run after the attribute
-    # validations and before +call!+ or the steps, in declaration order (parents first); the first one that
+    # validations and before +act+ or the steps, in declaration order (parents first); the first one that
     # holds wins.
     #
     # The message is resolved at failure time, in the current locale:
@@ -21,9 +21,7 @@ module Lucid
     #     fail_if :already_enrolled?, as: :duplicate, with: :student
     #     fail_if(:no_seats) { school_class.seats.zero? }
     #
-    #     def call!
-    #       success(enrollment: ClassEnrollment.create!(student: student, school_class: school_class))
-    #     end
+    #     act { success(enrollment: ClassEnrollment.create!(student: student, school_class: school_class)) }
     #   end
     module Guards
       Guard = Struct.new(:name, :type, :block, :message, :with)

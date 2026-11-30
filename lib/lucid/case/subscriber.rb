@@ -6,7 +6,7 @@ module Lucid
     #   class Billing::OnEnrollmentApproved < Lucid::Case::Subscriber
     #     subscribe Enrollment::Approve
     #
-    #     def call!
+    #     act do
     #       Billing::StartInvoice.call(enrollment: event.content[:enrollment])
     #       success
     #     end

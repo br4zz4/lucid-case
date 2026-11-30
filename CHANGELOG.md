@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+The `act` macro.
+
+- `act do ... end` declares the body of a case as a single block, the one-step sibling of `step`. It works in commands, queries and subscribers, runs as a method of the case (an early `return` works), and must return `success`, `failure` or the result of another case (`continue` and `skip_to` raise `UnexpectedResult`). It records no step log and no step event. Declaring `act` together with `step`, with `call!`, or twice raises `AmbiguousDefinition`; a subclass can redeclare the `act` of its parent.
+- `call!` is deprecated and will be removed in 1.0. Defining it emits one deprecation warning per class through `Lucid::Case.deprecator`, registered as `Rails.application.deprecators[:lucid_case]`. It keeps working.
+- A case with no `act`, no steps and no `call!` raises `NotImplementedError` with "must declare act or steps".
+- The docs now write `act` or steps, with `catch` and `finally` after the body.
+
+Upgrading from 0.4.0: bump the tag and `bundle install`. Nothing breaks. To clear the warning, replace `def call! ... end` with `act do ... end` (there is no `super`), or silence it with `Rails.application.deprecators[:lucid_case].behavior = :silence`.
+
 ## 0.4.0
 
 Synchronous event observers.
