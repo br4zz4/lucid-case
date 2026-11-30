@@ -2,8 +2,8 @@ module Lucid
   class Case
     # Declares the body of a case as a single block, the one-step alternative to +step+.
     #
-    # The block runs with the case as +self+ and must return +success+ / +failure+
-    # (or the Result of another case). A case has one +act+ or steps, never both.
+    # The block becomes a method of the case, so +return+ ends it early like in a method, and it
+    # must return +success+ / +failure+ (or the Result of another case). A case has one +act+ or steps, never both.
     #
     # @example
     #   class Users::Create < Lucid::Case::Command
@@ -29,11 +29,14 @@ module Lucid
         # @raise [Lucid::Case::Error::AmbiguousDefinition] when the case already declares act, steps or call!
         def act(&block)
           raise ArgumentError, "act needs a block" unless block
-          raise Error::AmbiguousDefinition, "#{name} declares act more than once" if @lucid_act_declared
-          raise Error::AmbiguousDefinition, "#{name} declares steps and cannot declare act" if step_definitions.any?
-          raise Error::AmbiguousDefinition, "#{name} defines call! and cannot declare act" if instance_method(:call!).owner != Lucid::Case
+          label = name || inspect
+          raise Error::AmbiguousDefinition, "#{label} declares act more than once" if @lucid_act_declared
+          raise Error::AmbiguousDefinition, "#{label} declares steps and cannot declare act" if step_definitions.any?
+          raise Error::AmbiguousDefinition, "#{label} defines call! and cannot declare act" if instance_method(:call!).owner != Lucid::Case
 
           @lucid_act_declared = true
+          define_method(:lucid_act_body, &block)
+          private :lucid_act_body
           self.act_definition = block
         end
 
@@ -46,7 +49,7 @@ module Lucid
       private
 
       def lucid_run_act
-        outcome = instance_exec(&self.class.act_definition)
+        outcome = lucid_act_body
         return outcome unless outcome.is_a?(Stepped::Directive)
 
         raise Error::UnexpectedResult,
