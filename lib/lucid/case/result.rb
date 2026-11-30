@@ -68,6 +68,59 @@ module Lucid
         content.merge(type: type, success: success?)
       end
 
+      # The +errors+ of a result, read as messages without caring for the shape.
+      #
+      # Wraps whatever the case put in +errors:+ (an +ActiveModel::Errors+, an Array, a String or nothing)
+      # and delegates every other method to it, so field-level access keeps working.
+      #
+      # @example
+      #   result.errors.messages                       # => ["Name can't be blank"]
+      #   Lucid::Case::Result::Error.messages(result)  # same, without a receiver
+      #   result.errors[:name]                         # delegated to the ActiveModel::Errors
+      class Error
+        # @param result [Lucid::Case::Result]
+        # @return [Array<String>]
+        def self.messages(result)
+          new(result[:errors]).messages
+        end
+
+        # @return [Object, nil] the +errors+ as the case gave them
+        attr_reader :original
+
+        def initialize(original)
+          @original = original
+        end
+
+        # An +ActiveModel::Errors+ gives its +full_messages+, an Array gives each item as a String,
+        # a String gives itself, and no errors gives +[]+.
+        #
+        # @return [Array<String>]
+        def messages
+          return original.full_messages if original.respond_to?(:full_messages)
+
+          Array(original).map(&:to_s)
+        end
+
+        def empty?
+          messages.empty?
+        end
+
+        def respond_to_missing?(name, include_private = false)
+          original.respond_to?(name, include_private) || super
+        end
+
+        def method_missing(name, *args, **kwargs, &block)
+          return super unless original.respond_to?(name)
+
+          original.public_send(name, *args, **kwargs, &block)
+        end
+      end
+
+      # @return [Lucid::Case::Result::Error] the +errors+ of this result, never +nil+
+      def errors
+        Error.new(content[:errors])
+      end
+
       # @api private
       def lucid_with_cache(cached_at:, expires_at:)
         self.class.new(success: success?, type: type, content: content, case_class: case_class,

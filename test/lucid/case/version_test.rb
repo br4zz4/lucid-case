@@ -3,13 +3,13 @@ require "open3"
 require "rbconfig"
 
 class VersionTest < Minitest::Test
-  def test_version_is_1_0_0
+  def test_version_is_1_1_0
     # arrange
     # act
     version = Lucid::Case::VERSION
 
     # assert
-    assert_equal "1.0.0", version
+    assert_equal "1.1.0", version
   end
 
   def test_changelog_has_a_1_0_0_section_mentioning_act_and_call_bang_removal
