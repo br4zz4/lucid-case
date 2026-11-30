@@ -4,6 +4,24 @@ A use case library for Rails: a Case is a Command (writes) or a Query (reads), a
 
 ## Language
 
+### Running a case
+
+**Call**:
+The only way to run a Case from outside (`.call`); it always returns a Result.
+_Avoid_: invoke, run, execute, perform
+
+**Body**:
+The logic of a Case, declared either as one Act or as a sequence of Steps, never both.
+_Avoid_: call!, implementation
+
+**Act**:
+A Body declared as a single block that ends the Case with a success or a failure; it is the Case itself, with no step log and no step event of its own.
+_Avoid_: call!, execute, perform, run, single step
+
+**Step**:
+One named stage of a Body made of Steps; it continues, skips ahead, or ends the Case.
+_Avoid_: stage, phase
+
 ### Failures
 
 **Fail-fast guard**:
