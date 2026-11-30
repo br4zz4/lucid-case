@@ -49,6 +49,7 @@ module Lucid
         def method_added(method_name)
           super
           return unless method_name == :call! && self != Lucid::Case && !@lucid_call_deprecation_warned
+          return if act_definition || step_definitions.any?
 
           @lucid_call_deprecation_warned = true
           Lucid::Case.deprecator.warn(
