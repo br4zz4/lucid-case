@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+`Result#errors` and `Result::Error`, on top of 0.5.0 (`call!` still works and warns).
+
+- `result.errors` returns a `Lucid::Case::Result::Error` that wraps the `errors` of the result (never `nil`) and delegates every other method to it. `result.errors.messages`, or `Lucid::Case::Result::Error.messages(result)`, returns the failure messages as `Array<String>` whatever the shape. `result[:errors]` is unchanged.
+
+Upgrading from 0.5.0: bump the tag. The same change ships in 1.1.0 for apps already without `call!`.
+
 ## 0.5.0
 
 The `act` macro.
