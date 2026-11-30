@@ -42,3 +42,14 @@ end
 Invalid inputs give `failure(:invalid_attributes, errors: errors)`, where `errors` is an `ActiveModel::Errors`.
 
 A [guard](guards.md) that holds gives `failure(type, errors: [message])`, where `errors` is an array with one String, plus any content added with `with:`.
+
+## errors and Result::Error
+
+`result.errors` returns a `Lucid::Case::Result::Error`, a wrapper around whatever the case gave as `errors:` (never `nil`). `messages` gives the failure messages as an array of Strings, whatever the shape: an `ActiveModel::Errors` gives its `full_messages`, an Array gives each item as a String, a String gives itself, and a success or a failure without `errors` gives `[]`. Every other method goes to the original object, so a form can still read errors by field. `result[:errors]` is unchanged and `original` returns it.
+
+```ruby
+result = Invoices::Create.call(customer: nil, amount: 0)
+result.errors.messages                       # ["Customer can't be blank", "Amount must be greater than 0"]
+Lucid::Case::Result::Error.messages(result)  # same, without a receiver
+result.errors[:amount]                       # field-level, delegated to ActiveModel::Errors
+```

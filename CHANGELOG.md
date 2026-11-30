@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+`Result#errors` and `Result::Error`.
+
+- `result.errors` returns a `Lucid::Case::Result::Error` that wraps the `errors` of the result (never `nil`) and delegates every other method to it, so `result.errors[:name]` still reaches an `ActiveModel::Errors`. `result.errors.messages`, or `Lucid::Case::Result::Error.messages(result)`, returns the failure messages as `Array<String>` whatever the shape: `ActiveModel::Errors` gives `full_messages`, an Array gives each item as a String, and a result without `errors` (or a success) gives `[]`. `result[:errors]` is unchanged.
+
+Upgrading from 1.0.0: bump the tag. `result[:errors]` is unchanged. Also released as 0.6.0 on top of 0.5.0 (`call!` still works there) for gradual migrations.
+
 ## 1.0.0
 
 `call!` is gone.
