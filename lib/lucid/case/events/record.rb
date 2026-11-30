@@ -16,11 +16,12 @@ module Lucid
           end
         end
 
-        # @return [Lucid::Case::Event]
+        # @return [Lucid::Case::Event] with a payload that is deserialized when first read
         def to_event
-          stored = ActiveJob::Arguments.deserialize([payload]).first
+          serialized = payload
           Event.new(id: uuid, kind: kind, name: name, source: source, step: step, type: result_type, success: success,
-                    payload: (stored || {}).deep_symbolize_keys, context: (context || {}).deep_symbolize_keys, occurred_at: occurred_at)
+                    payload: -> { (ActiveJob::Arguments.deserialize([serialized]).first || {}).deep_symbolize_keys },
+                    context: (context || {}).deep_symbolize_keys, occurred_at: occurred_at)
         end
 
         # @return [Lucid::Case::Events::Record] the inserted row

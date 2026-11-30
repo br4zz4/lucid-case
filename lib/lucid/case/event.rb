@@ -8,6 +8,25 @@ module Lucid
     # @example
     #   Lucid::Case::Event.from_h(event.to_h) == event # => true
     class Event
+      # Holds the payload, or a callable that builds it on first use.
+      #
+      # @api private
+      class PayloadBox
+        def initialize(source)
+          @source = source
+          @loaded = !source.respond_to?(:call)
+          @value = @loaded ? source : nil
+        end
+
+        def value
+          return @value if @loaded
+
+          @value = @source.call
+          @loaded = true
+          @value
+        end
+      end
+
       FIELDS = %i[id kind name source step type success payload context occurred_at].freeze
       SYMBOL_FIELDS = %i[kind step type].freeze
 
@@ -24,8 +43,11 @@ module Lucid
       # @return [Symbol, nil] +:ok+ or the failure type; +nil+ in a Custom event
       attr_reader :type
       # @return [Hash] the keys the subscribers asked for (+attributes+ of each Subscriber), taken from the result,
-      #   the step or the +emit+
-      attr_reader :payload
+      #   the step or the +emit+. An Event read from the outbox deserializes it on the first read, which happens inside
+      #   +around_delivery+, so records are located in the tenant the Event was recorded in.
+      def payload
+        @payload_box.value
+      end
       # @return [Hash] value of +config.events.context+ at recording time
       attr_reader :context
       # @return [Time]
@@ -39,7 +61,7 @@ module Lucid
         @step = step&.to_sym
         @type = type&.to_sym
         @success = success ? true : false
-        @payload = payload
+        @payload_box = PayloadBox.new(payload)
         @context = context
         @occurred_at = occurred_at
         freeze
