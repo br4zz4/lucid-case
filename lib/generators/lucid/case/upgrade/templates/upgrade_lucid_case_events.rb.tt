@@ -1,0 +1,15 @@
+class UpgradeLucidCaseEvents < ActiveRecord::Migration<%= migration_version %>
+  def up
+    events = Lucid::Case::Events::Record
+    events.reset_column_information
+    events.where.not(delivered_at: nil).delete_all
+    events.where(delivered_at: nil).find_each do |row|
+      stored = row.payload
+      row.update_columns(payload: stored.is_a?(Array) ? stored.last : stored)
+    end
+  end
+
+  def down
+    raise ActiveRecord::IrreversibleMigration, "the 1.x outbox format cannot be restored"
+  end
+end

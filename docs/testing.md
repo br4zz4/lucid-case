@@ -127,7 +127,7 @@ class EnrollmentApproveTest < ActiveSupport::TestCase
   include Lucid::Case::TestHelpers
 
   test "emits the case event" do
-    assert_event(Enrollment::Approve, type: :ok, content: { enrollment: enrollment }) do
+    assert_event(Enrollment::Approve, type: :ok, payload: { enrollment: enrollment }) do
       Enrollment::Approve.call(enrollment: enrollment)
     end
   end
@@ -151,7 +151,7 @@ require "lucid/case/rspec"
 RSpec.describe Enrollment::Approve do
   it "emits the case event" do
     expect { described_class.call(enrollment: enrollment) }
-      .to emit_event(described_class).with(type: :ok, content: { enrollment: enrollment })
+      .to emit_event(described_class).with(type: :ok, payload: { enrollment: enrollment })
   end
 
   it "emits nothing on invalid input" do
@@ -160,6 +160,6 @@ RSpec.describe Enrollment::Approve do
 end
 ```
 
-Put the `require` in `rails_helper.rb` / `test_helper.rb`. `content:` and `input:` match as subsets. A custom event is matched by name (`emit_event(:credit_limit_reached)`) and a step event with `step:`.
+Put the `require` in `rails_helper.rb` / `test_helper.rb`. `payload:` matches as a subset. A custom event is matched by name (`emit_event(:credit_limit_reached)`) and a step event with `step:`.
 
-Events are captured when they are recorded: nothing is written to the outbox, no subscriber runs, no job is enqueued and no table is needed. That works in a transactional test, and with `recording` off, as long as the command does not declare `events :disabled`. Events are captured when recorded, even if the transaction later rolls back, so `assert_no_event` around a command that emits and then fails still sees the emitted event; assert on the result for that. To test the reaction, call the subscriber directly with an event, or run the full path in a test that is not transactional (see Hooks above) with `store = :inline` or `perform_enqueued_jobs`.
+Events are captured when they are recorded: nothing is written to the outbox, no subscriber runs, no job is enqueued and no table is needed. That works in a transactional test. While capturing, a Command records its events even when no Subscriber matches, with an empty payload, so `assert_event` works without declaring a Subscriber; to see the payload the Subscribers ask for, define them in the test. Events are captured when recorded, even if the transaction later rolls back, so `assert_no_event` around a command that emits and then fails still sees the emitted event; assert on the result for that. To test the reaction, call the subscriber directly with an event, or run the full path in a test that is not transactional (see Hooks above) with `store = :inline` or `perform_enqueued_jobs`.

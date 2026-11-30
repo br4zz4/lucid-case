@@ -19,7 +19,10 @@ Errors raised by the gem inherit from `Lucid::Case::Error < StandardError`. Expe
 | `SubscribeOutsideSubscriber` | `subscribe` in a command or a query. Raised when the class loads. | Make the class a `Lucid::Case::Subscriber`. |
 | `InvalidSubscription` | A subscription with a target that is not a command, an unknown step, an invalid `on:`, `on:` or `step:` on a custom event, a block without `as:` when deduplication or `ordered:` is on, or `stale_on` outside a query. | Fix the declaration. |
 | `EmitOutsideCommand` | `emit` in a query or a subscriber. | Emit from a command. |
-| `UnserializableEvent` | The content or input of an event cannot be serialized (a lambda, a record that was not saved). | Pass primitives and saved records, or shape it with `event_payload`. |
+| `UnserializableEvent` | The payload of an event cannot be serialized (a lambda, a record that was not saved). | Ask only for primitives and saved records, or return an id and load it in the Subscriber. |
+| `MissingEventPayload` | A Subscriber asks for an attribute the event does not carry, or `emits` lists a key the result lacks. Raised where the event is recorded, and at delivery for an old event. | Return the key from the case, add it to the payload of `emits`, or give the attribute a `default:`. |
+| `SensitivePayload` | A Subscriber of a Case or Step event asks for a key that matches `filter_parameters`. | Ask for an id and load the data in the Subscriber, or publish it on purpose with `emits ..., payload:`. |
+| `InvalidEventPayload` | The `validates` of a Subscriber failed: the payload of the event is wrong. | Fix the emitter; this is a bug, not a business failure. |
 | `RelayFailed` | `Lucid::Case::Events.relay_pending` finished a batch in which a transport failed. The message lists the event ids. | Fix the transport; the rows stay pending and the next sweep retries. |
 
 A few errors come from elsewhere:

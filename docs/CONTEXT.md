@@ -39,12 +39,16 @@ A business fact that a Command produced, published so other code can react witho
 _Avoid_: notification, message, signal
 
 **Case event**:
-An Event recorded automatically for a Command call, named after the Command class, with no code in the Command.
+An Event a Command produces when it finishes, named after the Command class, recorded only when a Subscriber wants it, with no code in the Command.
 _Avoid_: lifecycle event, auto event
 
 **Custom event**:
 An Event a Command emits explicitly from its body, with a name the author chooses.
 _Avoid_: domain event, manual event
+
+**Payload**:
+The keys an Event carries: the union of the `attributes` its Subscribers declare, taken from the result (or the step, or the `emit`); the `input` of the Case never goes in it.
+_Avoid_: data, body, content
 
 **Subscriber**:
 A Case of the subscriber kind, or a named block, that reacts to Events; it is the only Case that can subscribe, and it never produces Events of its own.

@@ -135,9 +135,10 @@ A command can publish what happened, and a subscriber reacts without the command
 ```ruby
 class Billing::OnEnrollmentApproved < Lucid::Case::Subscriber
   subscribe Enrollment::Approve
+  attributes :enrollment
 
   act do
-    Billing::StartInvoice.call(enrollment: event.content[:enrollment])
+    Billing::StartInvoice.call(enrollment: enrollment)
     success
   end
 end

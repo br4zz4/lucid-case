@@ -40,7 +40,6 @@ Options under `config.events`, written with every default by `bin/rails g lucid:
 
 | Option | Default | |
 |---|---|---|
-| `recording` | `:disabled` | `:enabled` or `:disabled`. Whether commands record events. A command overrides it with `events`. |
 | `store` | `:outbox` | `:outbox` (table, at-least-once) or `:inline` (in-process, no table). |
 | `transport` | `:active_job` | `:active_job`, or an object that responds to `publish(event)`. See [Event transports](event-transports.md). |
 | `queue` | `:default` | Queue of the delivery jobs. |
