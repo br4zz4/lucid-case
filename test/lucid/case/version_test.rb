@@ -1,21 +1,21 @@
 require "test_helper"
 
 class VersionTest < Minitest::Test
-  def test_version_is_0_5_0
+  def test_version_is_1_0_0
     # arrange
     # act
     version = Lucid::Case::VERSION
 
     # assert
-    assert_equal "0.5.0", version
+    assert_equal "1.0.0", version
   end
 
-  def test_changelog_has_a_0_5_0_section_mentioning_act_and_call_bang
+  def test_changelog_has_a_1_0_0_section_mentioning_act_and_call_bang_removal
     # arrange
     path = File.expand_path("../../../CHANGELOG.md", __dir__)
 
     # act
-    section = File.read(path)[/^## 0\.5\.0\b.*?(?=^## |\z)/m]
+    section = File.read(path)[/^## 1\.0\.0\b.*?(?=^## |\z)/m]
 
     # assert
     refute_nil section

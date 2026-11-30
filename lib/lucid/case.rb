@@ -74,13 +74,6 @@ module Lucid
         new(input.to_h.merge(keywords)).call
       end
 
-      # Deprecator of the gem, registered in +Rails.application.deprecators+ as +:lucid_case+.
-      #
-      # @return [ActiveSupport::Deprecation]
-      def deprecator
-        @deprecator ||= ActiveSupport::Deprecation.new("1.0", "lucid-case")
-      end
-
       # @return [Lucid::Case::Configuration]
       def configuration
         @configuration ||= Configuration.new
@@ -155,11 +148,6 @@ module Lucid
       end
     end
 
-    # Deprecated body of the case; declare it with +act+ instead.
-    def call!
-      raise NotImplementedError, "#{self.class.name} must declare act or steps"
-    end
-
     private
 
     def lucid_run
@@ -188,8 +176,7 @@ module Lucid
     def lucid_ensure_result!(result)
       return if result.is_a?(Result)
 
-      owner = self.class.acting? ? "#{self.class.name} act" : "#{self.class.name}#call!"
-      raise Error::UnexpectedResult, "#{owner} must return success(...) or failure(...), got #{result.inspect}"
+      raise Error::UnexpectedResult, "#{self.class.name} act must return success(...) or failure(...), got #{result.inspect}"
     end
 
     # @return [Lucid::Case::Result] a successful result carrying +content+

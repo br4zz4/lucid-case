@@ -26,13 +26,12 @@ module Lucid
         # Declares the body of the case.
         #
         # @raise [ArgumentError] without a block
-        # @raise [Lucid::Case::Error::AmbiguousDefinition] when the case already declares act, steps or call!
+        # @raise [Lucid::Case::Error::AmbiguousDefinition] when the case already declares act or steps
         def act(&block)
           raise ArgumentError, "act needs a block" unless block
           label = name || inspect
           raise Error::AmbiguousDefinition, "#{label} declares act more than once" if @lucid_act_declared
           raise Error::AmbiguousDefinition, "#{label} declares steps and cannot declare act" if step_definitions.any?
-          raise Error::AmbiguousDefinition, "#{label} defines call! and cannot declare act" if instance_method(:call!).owner != Lucid::Case
 
           @lucid_act_declared = true
           define_method(:lucid_act_body, &block)
@@ -45,18 +44,6 @@ module Lucid
           !act_definition.nil?
         end
 
-        # @api private
-        def method_added(method_name)
-          super
-          return unless method_name == :call! && self != Lucid::Case && !@lucid_call_deprecation_warned
-          return if act_definition || step_definitions.any?
-
-          @lucid_call_deprecation_warned = true
-          Lucid::Case.deprecator.warn(
-            "#{name || inspect} defines call!, which is deprecated and will be removed in lucid-case 1.0; " \
-            "declare the body with act do ... end"
-          )
-        end
       end
 
       private

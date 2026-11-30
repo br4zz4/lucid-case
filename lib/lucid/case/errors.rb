@@ -2,10 +2,10 @@ module Lucid
   class Case
     # Base class of every error raised by Lucid::Case itself.
     class Error < StandardError
-      # Raised when +act+ (or a step, or the deprecated +call!+) returns something that is not a Lucid::Case::Result.
+      # Raised when +act+ (or a step) returns something that is not a Lucid::Case::Result.
       class UnexpectedResult < Error; end
 
-      # Raised at class load time when a case combines +act+, +step+ and +call!+, or declares +act+ twice.
+      # Raised at class load time when a case combines +act+ and +step+, or declares +act+ twice.
       class AmbiguousDefinition < Error; end
 
       # Raised at class load time when +kind+ is unknown or redeclared with another value.

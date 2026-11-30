@@ -70,9 +70,9 @@ end
 
 ## From `call!` to `act`
 
-Early versions of Lucid::Case declared the body with `def call!`. It still works, but it is deprecated and will be removed in 1.0. Declare the body with `act` instead, the same way you declare `step`. The swap is mechanical: `act` runs as a method of the case, so attributes, private methods and an early `return` work as they did in `call!`. There is no `super` to call.
+Lucid::Case 0.x declared the body with `def call!`. It was deprecated in 0.5.0 and removed in 1.0.0: a case without `act` or steps now raises `NotImplementedError` ("must declare act or steps"), and a leftover `def call!` is just an unused method. Declare the body with `act` instead, the same way you declare `step`. The swap is mechanical: `act` runs as a method of the case, so attributes, private methods and an early `return` work as they did in `call!`. There is no `super` to call.
 
-Before:
+Before (0.x):
 
 ```ruby
 class Orders::Charge < Lucid::Case::Command
@@ -98,16 +98,4 @@ class Orders::Charge < Lucid::Case::Command
 end
 ```
 
-Each class that defines `call!` emits one warning when it loads:
-
-```
-DEPRECATION WARNING: Orders::Charge defines call!, which is deprecated and will be removed in lucid-case 1.0; declare the body with act do ... end
-```
-
-In Rails the deprecator is registered as `Rails.application.deprecators[:lucid_case]`. To silence the warning while you migrate:
-
-```ruby
-Rails.application.deprecators[:lucid_case].behavior = :silence
-```
-
-Set `behavior = :raise` to make it an error in CI. A class cannot mix `act` with `call!` or with `step`; it raises `AmbiguousDefinition` when it loads.
+To migrate without a big bang, stay on the `v0.5.0` tag: it still runs `call!` and warns once per class through `Lucid::Case.deprecator` (`Rails.application.deprecators[:lucid_case]`). Clear the warnings, then move to 1.0.0.

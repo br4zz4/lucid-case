@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0
+
+`call!` is gone.
+
+- Removed: `call!`. A case declares its body with `act do ... end` (or `step`s). A case with neither raises `NotImplementedError` ("must declare act or steps"); a leftover `def call!` is an ordinary unused method. Also removed: `Lucid::Case.deprecator`, the deprecation warning and `Rails.application.deprecators[:lucid_case]`.
+- `act` and `step` no longer check for `call!`: only `act` with `step`, and `act` twice, raise `AmbiguousDefinition`.
+- `call!` was deprecated in 0.5.0; see "From `call!` to `act`" in the migration guide.
+
+Upgrading from 0.5.0: replace each `def call! ... end` with `act do ... end` (an early `return` keeps working) and remove any `Rails.application.deprecators[:lucid_case]` configuration. To migrate gradually, stay on the `v0.5.0` tag, where `call!` still works and warns once per class, clear the warnings, then bump to 1.0.0.
+
 ## 0.5.0
 
 The `act` macro.

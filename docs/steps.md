@@ -29,7 +29,7 @@ A step block runs on the case instance, so attributes and private methods are av
 
 Returning anything else raises `UnexpectedResult`, and so does running out of steps without a `success` or `failure`. `skip_to` a step that does not exist, or one that is behind the current step, raises `ArgumentError`.
 
-A case has `act` or steps, not both. Declaring `act` in a class (or a parent) that declares steps, declaring `step` in a class that declares `act`, or declaring `act` twice in the same class raises `AmbiguousDefinition` when the class loads. So does combining either with the deprecated `call!`, which is removed in 1.0. A subclass can declare its own `act` to override the one of its parent.
+A case has `act` or steps, not both. Declaring `act` in a class (or a parent) that declares steps, declaring `step` in a class that declares `act`, or declaring `act` twice in the same class raises `AmbiguousDefinition` when the class loads. A subclass can declare its own `act` to override the one of its parent.
 
 By convention a case reads top to bottom: `attributes`, `validates` and `fail_if`, then the body (`act` or the steps), then `catch`, then `finally`.
 
