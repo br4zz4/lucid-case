@@ -47,7 +47,7 @@ class KindsTest < Minitest::Test
     # arrange
     klass = build_case do
       kind :query
-      def call! = success(user: User.create!(name: "Ana"))
+      act { success(user: User.create!(name: "Ana")) }
     end
 
     # act / assert

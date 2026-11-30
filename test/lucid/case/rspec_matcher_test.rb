@@ -65,7 +65,7 @@ class RSpecMatcherTest < OutboxTest
   def test_matches_custom_event_by_symbol
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached, customer_id: 9)
         success
       end
@@ -96,7 +96,7 @@ class RSpecMatcherTest < OutboxTest
     # arrange
     command = build_command("Users::Create") do
       attributes :flag
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act

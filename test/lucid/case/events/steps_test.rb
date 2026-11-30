@@ -148,7 +148,7 @@ class EventsStepsTest < EventsTest
     received = []
     build_subscriber("Stock::OnReserved") do
       subscribe target, step: :reserve_stock
-      define_method(:call!) do
+      act do
         received << event
         success
       end

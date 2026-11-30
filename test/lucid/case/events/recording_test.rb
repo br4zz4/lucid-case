@@ -4,7 +4,7 @@ class EventsRecordingTest < EventsTest
   def approve_command(&block)
     build_command("Enrollment::Approve") do
       attributes :enrollment
-      define_method(:call!) { success(enrollment: enrollment) }
+      act { success(enrollment: enrollment) }
       class_eval(&block) if block
     end
   end
@@ -122,7 +122,7 @@ class EventsRecordingTest < EventsTest
     Lucid::Case.configuration.filter_parameters = [:password]
     command = build_command("Users::Create") do
       attributes :params
-      define_method(:call!) { success }
+      act { success }
     end
     spy(command)
 
@@ -171,7 +171,7 @@ class EventsRecordingTest < EventsTest
   def test_failure_records_case_event_with_failure_type
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) { failure(:card_declined, reason: "limit") }
+      act { failure(:card_declined, reason: "limit") }
     end
     spy(command, on: :any)
 
@@ -189,7 +189,7 @@ class EventsRecordingTest < EventsTest
   def test_failure_event_survives_case_rollback
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         User.create!(name: "Ana")
         failure(:card_declined)
       end
@@ -209,7 +209,7 @@ class EventsRecordingTest < EventsTest
 
   def test_failure_event_waits_for_outer_commit
     # arrange
-    command = build_command("Payment::Charge") { define_method(:call!) { failure(:card_declined) } }
+    command = build_command("Payment::Charge") { act { failure(:card_declined) } }
     spy(command, on: :any)
     inside = nil
 
@@ -228,7 +228,7 @@ class EventsRecordingTest < EventsTest
     # arrange
     command = build_command("Payment::Charge") do
       catch(Timeout::Error) { failure(:timeout) }
-      define_method(:call!) { raise Timeout::Error }
+      act { raise Timeout::Error }
     end
     spy(command, on: :any)
 
@@ -242,7 +242,7 @@ class EventsRecordingTest < EventsTest
 
   def test_uncaught_exception_records_nothing_and_raises
     # arrange
-    command = build_command("Payment::Charge") { define_method(:call!) { raise "boom" } }
+    command = build_command("Payment::Charge") { act { raise "boom" } }
     spy(command, on: :any)
 
     # act / assert
@@ -255,7 +255,7 @@ class EventsRecordingTest < EventsTest
     command = build_command("Users::Create") do
       attributes :email
       validates :email, presence: true
-      define_method(:call!) { success }
+      act { success }
     end
     spy(command, on: :any)
 
@@ -269,7 +269,7 @@ class EventsRecordingTest < EventsTest
 
   def test_query_never_records_case_event
     # arrange
-    query = build_case("Dashboard::Evolution", parent: Lucid::Case::Query) { define_method(:call!) { success } }
+    query = build_case("Dashboard::Evolution", parent: Lucid::Case::Query) { act { success } }
     seen = []
     Lucid::Case.subscribe(:anything, as: :any_custom) { |event| seen << event }
 
@@ -286,7 +286,7 @@ class EventsRecordingTest < EventsTest
     target = approve_command
     subscriber = build_subscriber("Billing::OnApproved") do
       subscribe target
-      define_method(:call!) { success }
+      act { success }
     end
     spy(target, as: :target_spy, on: :any)
 
@@ -302,7 +302,7 @@ class EventsRecordingTest < EventsTest
     command = build_command("Users::Create") do
       attributes :params
       event_payload { |result| { user_id: result[:user].id } }
-      define_method(:call!) { success(user: User.create!(name: "Ana")) }
+      act { success(user: User.create!(name: "Ana")) }
     end
     spy(command)
 
@@ -317,7 +317,7 @@ class EventsRecordingTest < EventsTest
   def test_unserializable_content_raises_and_rolls_back
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         User.create!(name: "Ana")
         success(callback: -> {})
       end
@@ -333,7 +333,7 @@ class EventsRecordingTest < EventsTest
   def test_unsaved_record_is_unserializable
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) { success(user: User.new(name: "Ana")) }
+      act { success(user: User.new(name: "Ana")) }
     end
     spy(command)
 
@@ -346,7 +346,7 @@ class EventsRecordingTest < EventsTest
     # arrange
     command = build_command("Payment::Charge") do
       transaction :disabled
-      define_method(:call!) do
+      act do
         User.create!(name: "Ana")
         success(callback: -> {})
       end
@@ -363,7 +363,7 @@ class EventsRecordingTest < EventsTest
     # arrange
     command = build_command("Payment::Charge") do
       event_payload { |_result| { ok: true } }
-      define_method(:call!) { success(callback: -> {}) }
+      act { success(callback: -> {}) }
     end
     spy(command)
 
@@ -377,7 +377,7 @@ class EventsRecordingTest < EventsTest
   def test_custom_event_emitted_before_case_event
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached, customer_id: 9)
         success
       end
@@ -405,7 +405,7 @@ class EventsRecordingTest < EventsTest
   def test_emit_accepts_string_name
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         emit("credit_limit_reached")
         success
       end
@@ -423,7 +423,7 @@ class EventsRecordingTest < EventsTest
     # arrange
     with_events(recording: :disabled)
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached)
         success
       end
@@ -441,7 +441,7 @@ class EventsRecordingTest < EventsTest
   def test_emit_disappears_with_case_failure
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached)
         failure(:card_declined)
       end
@@ -460,7 +460,7 @@ class EventsRecordingTest < EventsTest
   def test_emit_disappears_with_outer_rollback
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached)
         success
       end
@@ -480,7 +480,7 @@ class EventsRecordingTest < EventsTest
   def test_emit_in_query_raises
     # arrange
     query = build_case("Dashboard::Evolution", parent: Lucid::Case::Query) do
-      define_method(:call!) do
+      act do
         emit(:something)
         success
       end
@@ -493,7 +493,7 @@ class EventsRecordingTest < EventsTest
   def test_emit_in_subscriber_raises
     # arrange
     subscriber = build_subscriber("Billing::OnApproved") do
-      define_method(:call!) do
+      act do
         emit(:something)
         success
       end

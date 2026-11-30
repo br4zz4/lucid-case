@@ -28,7 +28,7 @@ class EventsObserversTest < EventsTest
   def approve_command(&block)
     build_command("Enrollment::Approve") do
       attributes :enrollment
-      define_method(:call!) { success(enrollment: enrollment) }
+      act { success(enrollment: enrollment) }
       class_eval(&block) if block
     end
   end
@@ -66,7 +66,7 @@ class EventsObserversTest < EventsTest
     # arrange
     seen = []
     observers << ->(event:, command:, result:) { seen << User.count }
-    command = build_command("Users::Create") { define_method(:call!) { success(user: User.create!(name: "Ana")) } }
+    command = build_command("Users::Create") { act { success(user: User.create!(name: "Ana")) } }
 
     # act
     command.call
@@ -79,7 +79,7 @@ class EventsObserversTest < EventsTest
     # arrange
     collector = observe
     command = build_command("Members::Remove") do
-      define_method(:call!) do
+      act do
         User.create!(name: "Ana")
         failure(:last_owner)
       end
@@ -107,7 +107,7 @@ class EventsObserversTest < EventsTest
     command = build_command("Members::Remove") do
       fail_if :last_owner?
       define_method(:last_owner?) { true }
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act
@@ -125,7 +125,7 @@ class EventsObserversTest < EventsTest
     # arrange
     collector = observe
     command = build_command("Members::Remove") do
-      define_method(:call!) { fail_with(:x, plan: []) }
+      act { fail_with(:x, plan: []) }
     end
 
     # act
@@ -146,7 +146,7 @@ class EventsObserversTest < EventsTest
     command = build_command("Users::Create") do
       attributes :email
       validates :email, presence: true
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act
@@ -162,7 +162,7 @@ class EventsObserversTest < EventsTest
   def test_exception_does_not_notify
     # arrange
     collector = observe
-    command = build_command("Payment::Charge") { define_method(:call!) { raise "boom" } }
+    command = build_command("Payment::Charge") { act { raise "boom" } }
 
     # act / assert
     assert_raises(RuntimeError) { command.call }
@@ -174,7 +174,7 @@ class EventsObserversTest < EventsTest
     collector = observe
     command = build_command("Payment::Charge") do
       catch(Timeout::Error) { failure(:timeout) }
-      define_method(:call!) { raise Timeout::Error }
+      act { raise Timeout::Error }
     end
 
     # act
@@ -255,7 +255,7 @@ class EventsObserversTest < EventsTest
     collector = observe
     command = build_command("Payment::Charge") do
       events :disabled
-      define_method(:call!) { failure(:card_declined) }
+      act { failure(:card_declined) }
     end
 
     # act
@@ -281,7 +281,7 @@ class EventsObserversTest < EventsTest
   def test_raising_observer_rolls_back_transactional_command
     # arrange
     observers << ->(event:, command:, result:) { raise ArgumentError, "audit down" }
-    command = build_command("Users::Create") { define_method(:call!) { success(user: User.create!(name: "Ana")) } }
+    command = build_command("Users::Create") { act { success(user: User.create!(name: "Ana")) } }
 
     # act
     error = assert_raises(ArgumentError) { command.call }
@@ -296,7 +296,7 @@ class EventsObserversTest < EventsTest
     observers << ->(event:, command:, result:) { raise ArgumentError, "audit down" }
     command = build_command("Users::Create") do
       transaction :disabled
-      define_method(:call!) { success(user: User.create!(name: "Ana")) }
+      act { success(user: User.create!(name: "Ana")) }
     end
 
     # act
@@ -312,7 +312,7 @@ class EventsObserversTest < EventsTest
     collector = observe
     command = build_command("Users::Create") do
       transaction :disabled
-      define_method(:call!) { success(user: User.create!(name: "Ana")) }
+      act { success(user: User.create!(name: "Ana")) }
     end
     baseline = ActiveRecord::Base.connection.open_transactions
 
@@ -331,7 +331,7 @@ class EventsObserversTest < EventsTest
     # arrange
     collector = observe
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached, customer_id: 9)
         success
       end
@@ -354,7 +354,7 @@ class EventsObserversTest < EventsTest
     with_events(recording: :disabled)
     collector = observe
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached)
         success
       end
@@ -390,7 +390,7 @@ class EventsObserversTest < EventsTest
   def test_query_does_not_notify
     # arrange
     collector = observe
-    query = build_case("Dashboard::Evolution", parent: Lucid::Case::Query) { define_method(:call!) { success } }
+    query = build_case("Dashboard::Evolution", parent: Lucid::Case::Query) { act { success } }
 
     # act
     query.call

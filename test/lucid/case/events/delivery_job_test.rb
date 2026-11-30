@@ -43,7 +43,7 @@ class EventsDeliveryJobTest < OutboxTest
     received = []
     build_subscriber("Billing::OnApproved") do
       subscribe target
-      define_method(:call!) do
+      act do
         received << event
         success
       end
@@ -104,7 +104,7 @@ class EventsDeliveryJobTest < OutboxTest
     build_subscriber("Billing::OnApproved") do
       logging :enabled
       subscribe target
-      define_method(:call!) { success }
+      act { success }
     end
     row = record_event(target)
     record_class.delete_all
@@ -203,7 +203,7 @@ class EventsDeliveryJobTest < OutboxTest
     build_subscriber("Billing::OnApproved") do
       logging :enabled
       subscribe target
-      define_method(:call!) { raise ArgumentError, "broken" }
+      act { raise ArgumentError, "broken" }
     end
     row = record_event(target)
     id = subscriber_id("Billing::OnApproved")
@@ -238,7 +238,7 @@ class EventsDeliveryJobTest < OutboxTest
     calls = 0
     build_subscriber("Billing::OnApproved") do
       subscribe target
-      define_method(:call!) do
+      act do
         calls += 1
         failure(:not_billable)
       end

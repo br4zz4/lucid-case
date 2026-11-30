@@ -20,7 +20,7 @@ class EventsReviewRegressionsTest < OutboxTest
     build_command(name) do
       logging :disabled
       attributes :entry
-      define_method(:call!) { success(entry: entry) }
+      act { success(entry: entry) }
     end
   end
 
@@ -98,7 +98,7 @@ class EventsReviewRegressionsTest < OutboxTest
     command = build_command("Account::Register") do
       logging :disabled
       attributes :params
-      define_method(:call!) { success }
+      act { success }
     end
     received = []
     Lucid::Case.subscribe(command, as: :listener) { |event| received << event }
@@ -120,7 +120,7 @@ class EventsReviewRegressionsTest < OutboxTest
       logging :disabled
       transaction :enabled
       attributes :user
-      define_method(:call!) do
+      act do
         user.destroy
         success(user: user)
       end

@@ -56,7 +56,7 @@ class EventsOutboxTest < OutboxTest
     Lucid::Case.configuration.filter_parameters = [:password]
     command = build_command("Users::Create") do
       attributes :params
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act
@@ -82,7 +82,7 @@ class EventsOutboxTest < OutboxTest
   def test_failure_is_recorded_after_the_case_rollback
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         User.create!(name: "Ana")
         failure(:card_declined)
       end
@@ -101,7 +101,7 @@ class EventsOutboxTest < OutboxTest
 
   def test_uncaught_exception_records_nothing
     # arrange
-    command = build_command("Payment::Charge") { define_method(:call!) { raise "boom" } }
+    command = build_command("Payment::Charge") { act { raise "boom" } }
 
     # act / assert
     assert_raises(RuntimeError) { command.call }
@@ -112,7 +112,7 @@ class EventsOutboxTest < OutboxTest
     # arrange
     command = build_command("Payment::Charge") do
       catch(Timeout::Error) { failure(:timeout) }
-      define_method(:call!) { raise Timeout::Error }
+      act { raise Timeout::Error }
     end
 
     # act
@@ -156,7 +156,7 @@ class EventsOutboxTest < OutboxTest
 
   def test_failure_row_is_removed_by_outer_rollback
     # arrange
-    command = build_command("Payment::Charge") { define_method(:call!) { failure(:card_declined) } }
+    command = build_command("Payment::Charge") { act { failure(:card_declined) } }
 
     # act
     ActiveRecord::Base.transaction do
@@ -171,7 +171,7 @@ class EventsOutboxTest < OutboxTest
   def test_emit_records_custom_and_case_rows
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached, customer_id: 9)
         success
       end
@@ -192,7 +192,7 @@ class EventsOutboxTest < OutboxTest
   def test_emit_disappears_with_the_rollback
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached, customer_id: 9)
         failure(:card_declined)
       end
@@ -240,7 +240,7 @@ class EventsOutboxTest < OutboxTest
   def test_unserializable_payload_raises_and_rolls_back
     # arrange
     command = build_command("Payment::Charge") do
-      define_method(:call!) do
+      act do
         User.create!(name: "Ana")
         success(callback: -> {})
       end
@@ -268,7 +268,7 @@ class EventsOutboxTest < OutboxTest
     with_events(store: :outbox, recording: :disabled)
     command = build_command("Payment::Charge") do
       events :enabled
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act

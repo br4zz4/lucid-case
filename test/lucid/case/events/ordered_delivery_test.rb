@@ -22,7 +22,7 @@ class EventsOrderedDeliveryTest < OutboxTest
     build_command(name) do
       logging :disabled
       attributes :entry
-      define_method(:call!) { success(entry: entry) }
+      act { success(entry: entry) }
     end
   end
 
@@ -103,7 +103,7 @@ class EventsOrderedDeliveryTest < OutboxTest
     received = []
     build_subscriber("Ledger::OnPost") do
       subscribe target, ordered: true
-      define_method(:call!) do
+      act do
         received << event.content[:entry]
         success
       end
@@ -242,7 +242,7 @@ class EventsOrderedDeliveryTest < OutboxTest
     build_subscriber("Ledger::OnPost") do
       logging :enabled
       subscribe target, ordered: true
-      define_method(:call!) { raise ArgumentError, "broken" }
+      act { raise ArgumentError, "broken" }
     end
     post(target, 1)
     id = subscriber_id("Ledger::OnPost")
@@ -274,7 +274,7 @@ class EventsOrderedDeliveryTest < OutboxTest
     calls = 0
     build_subscriber("Ledger::OnPost") do
       subscribe target, ordered: true
-      define_method(:call!) do
+      act do
         calls += 1
         failure(:not_billable)
       end

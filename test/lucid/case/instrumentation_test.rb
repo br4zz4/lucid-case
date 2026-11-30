@@ -9,7 +9,7 @@ class InstrumentationTest < Minitest::Test
 
   def test_command_success
     # arrange
-    klass = build_case("Users::Create", parent: Lucid::Case::Command) { def call! = success }
+    klass = build_case("Users::Create", parent: Lucid::Case::Command) { act { success } }
 
     # act
     events = capture { klass.call }
@@ -27,7 +27,7 @@ class InstrumentationTest < Minitest::Test
 
   def test_query_kind
     # arrange
-    klass = build_case("Report", parent: Lucid::Case::Query) { def call! = success }
+    klass = build_case("Report", parent: Lucid::Case::Query) { act { success } }
 
     # act
     events = capture { klass.call }
@@ -40,7 +40,7 @@ class InstrumentationTest < Minitest::Test
 
   def test_failure_type
     # arrange
-    klass = build_case("Users::Create", parent: Lucid::Case::Command) { def call! = failure(:not_found) }
+    klass = build_case("Users::Create", parent: Lucid::Case::Command) { act { failure(:not_found) } }
 
     # act
     events = capture { klass.call }
@@ -55,7 +55,7 @@ class InstrumentationTest < Minitest::Test
     # arrange
     klass = build_case("Report") do
       kind :query
-      def call! = success
+      act { success }
     end
 
     # act
@@ -67,7 +67,7 @@ class InstrumentationTest < Minitest::Test
 
   def test_one_event_per_call
     # arrange
-    klass = build_case("Users::Create", parent: Lucid::Case::Command) { def call! = success }
+    klass = build_case("Users::Create", parent: Lucid::Case::Command) { act { success } }
 
     # act
     events = capture do
@@ -81,7 +81,7 @@ class InstrumentationTest < Minitest::Test
 
   def test_exception_still_publishes_event
     # arrange
-    klass = build_case("Users::Create", parent: Lucid::Case::Command) { def call! = raise("boom") }
+    klass = build_case("Users::Create", parent: Lucid::Case::Command) { act { raise("boom") } }
 
     # act
     events = capture { assert_raises(RuntimeError) { klass.call } }

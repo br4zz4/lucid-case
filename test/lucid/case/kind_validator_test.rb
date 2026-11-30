@@ -9,7 +9,7 @@ class KindValidatorTest < Minitest::Test
     build_case("Users::Kind") do
       attributes :value
       validates :value, **options
-      def call! = success
+      act { success }
     end
   end
 

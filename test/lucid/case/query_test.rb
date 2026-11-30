@@ -12,7 +12,7 @@ class QueryTest < Minitest::Test
   def test_write_raises_read_only_error_and_persists_nothing
     # arrange
     klass = build_case("Report", parent: Lucid::Case::Query) do
-      def call! = success(user: User.create!(name: "Ana"))
+      act { success(user: User.create!(name: "Ana")) }
     end
 
     # act
@@ -27,7 +27,7 @@ class QueryTest < Minitest::Test
     user = User.create!(name: "Ana")
     klass = build_case("Report", parent: Lucid::Case::Query) do
       attributes :user
-      def call! = success(done: user.update!(name: "Bia"))
+      act { success(done: user.update!(name: "Bia")) }
     end
 
     # act
@@ -42,7 +42,7 @@ class QueryTest < Minitest::Test
     User.create!(name: "Ana")
     User.create!(name: "Bia")
     klass = build_case("Report", parent: Lucid::Case::Query) do
-      def call! = success(names: User.order(:name).pluck(:name), count: User.count)
+      act { success(names: User.order(:name).pluck(:name), count: User.count) }
     end
 
     # act
@@ -57,7 +57,7 @@ class QueryTest < Minitest::Test
   def test_writes_allowed_again_after_query
     # arrange
     klass = build_case("Report", parent: Lucid::Case::Query) do
-      def call! = success(count: User.count)
+      act { success(count: User.count) }
     end
 
     # act
@@ -71,7 +71,7 @@ class QueryTest < Minitest::Test
   def test_writes_allowed_again_after_failed_query
     # arrange
     klass = build_case("Report", parent: Lucid::Case::Query) do
-      def call! = success(user: User.create!(name: "Ana"))
+      act { success(user: User.create!(name: "Ana")) }
     end
 
     # act
@@ -85,7 +85,7 @@ class QueryTest < Minitest::Test
   def test_failure_result_from_query
     # arrange
     klass = build_case("Report", parent: Lucid::Case::Query) do
-      def call! = failure(:empty)
+      act { failure(:empty) }
     end
 
     # act

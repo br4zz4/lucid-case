@@ -47,7 +47,7 @@ class CacheTest < Minitest::Test
   def counting_query(name = "Stats", &block)
     build_query(name) do
       attributes :id
-      def call!
+      act do
         self.class.calls += 1
         success(id: id, run: self.class.calls)
       end
@@ -97,7 +97,7 @@ class CacheTest < Minitest::Test
     klass = build_query("ByPeriod") do
       attributes :period
       cache :enabled
-      def call!
+      act do
         self.class.calls += 1
         success(name: period.name)
       end
@@ -119,7 +119,7 @@ class CacheTest < Minitest::Test
     klass = build_query("ByPeriod") do
       attributes :period
       cache :enabled
-      def call!
+      act do
         self.class.calls += 1
         success(name: period.name)
       end
@@ -214,7 +214,7 @@ class CacheTest < Minitest::Test
     # arrange
     klass = build_query("NoAttrs") do
       cache :enabled
-      def call!
+      act do
         self.class.calls += 1
         success(run: self.class.calls)
       end
@@ -330,7 +330,7 @@ class CacheTest < Minitest::Test
     # arrange
     klass = build_query("Failing") do
       cache :enabled
-      def call!
+      act do
         self.class.calls += 1
         failure(:nope)
       end
@@ -549,7 +549,7 @@ class CacheTest < Minitest::Test
     build_query(name) do
       attributes :period, :grade
       cache :enabled
-      def call!
+      act do
         self.class.calls += 1
         success(period: period, grade: grade)
       end

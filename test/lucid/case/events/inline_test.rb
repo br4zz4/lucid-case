@@ -4,7 +4,7 @@ class EventsInlineTest < EventsTest
   def approve_command
     build_command("Enrollment::Approve") do
       attributes :enrollment
-      define_method(:call!) { success(enrollment: enrollment) }
+      act { success(enrollment: enrollment) }
     end
   end
 
@@ -14,7 +14,7 @@ class EventsInlineTest < EventsTest
     received = []
     build_subscriber("Billing::OnApproved") do
       subscribe target
-      define_method(:call!) do
+      act do
         received << event
         success
       end
@@ -35,11 +35,11 @@ class EventsInlineTest < EventsTest
 
   def test_default_subscription_ignores_failure
     # arrange
-    target = build_command("Payment::Charge") { define_method(:call!) { failure(:card_declined) } }
+    target = build_command("Payment::Charge") { act { failure(:card_declined) } }
     received = []
     build_subscriber("Billing::OnCharged") do
       subscribe target
-      define_method(:call!) do
+      act do
         received << event
         success
       end
@@ -54,7 +54,7 @@ class EventsInlineTest < EventsTest
 
   def test_on_filters_for_failure
     # arrange
-    target = build_command("Payment::Charge") { define_method(:call!) { failure(:card_declined) } }
+    target = build_command("Payment::Charge") { act { failure(:card_declined) } }
     called = []
     {
       "Billing::Default" => {},
@@ -65,7 +65,7 @@ class EventsInlineTest < EventsTest
     }.each do |name, options|
       build_subscriber(name) do
         subscribe target, **options
-        define_method(:call!) do
+        act do
           called << self.class.name
           success
         end
@@ -82,9 +82,9 @@ class EventsInlineTest < EventsTest
   def test_multiple_subscribe_distinguished_by_name
     # arrange
     approve = approve_command
-    reject = build_command("Enrollment::Reject") { define_method(:call!) { failure(:rejected) } }
+    reject = build_command("Enrollment::Reject") { act { failure(:rejected) } }
     emitter = build_command("Enrollment::Notify") do
-      define_method(:call!) do
+      act do
         emit(:credit_limit_reached)
         success
       end
@@ -94,7 +94,7 @@ class EventsInlineTest < EventsTest
       subscribe approve
       subscribe reject, on: :any
       subscribe :credit_limit_reached
-      define_method(:call!) do
+      act do
         names << event.name
         success
       end
@@ -113,11 +113,11 @@ class EventsInlineTest < EventsTest
     # arrange
     target = approve_command
     invoice = build_command("Billing::StartInvoice") do
-      define_method(:call!) { success(order: Order.create!(status: "invoice")) }
+      act { success(order: Order.create!(status: "invoice")) }
     end
     build_subscriber("Billing::OnApproved") do
       subscribe target
-      define_method(:call!) do
+      act do
         invoice.call
         success
       end
@@ -138,7 +138,7 @@ class EventsInlineTest < EventsTest
     target = approve_command
     build_subscriber("Billing::OnApproved") do
       subscribe target
-      define_method(:call!) { success }
+      act { success }
     end
     spy(target)
 
@@ -154,7 +154,7 @@ class EventsInlineTest < EventsTest
     target = approve_command
     called = []
     subscriber = build_subscriber("Billing::OnApproved") do
-      define_method(:call!) do
+      act do
         called << :class
         success
       end
@@ -203,7 +203,7 @@ class EventsInlineTest < EventsTest
     target = approve_command
     build_subscriber("Billing::OnApproved") do
       subscribe target
-      define_method(:call!) { failure(:not_billable) }
+      act { failure(:not_billable) }
     end
 
     # act
@@ -246,7 +246,7 @@ class EventsInlineTest < EventsTest
 
   def test_payload_symbol_keys_are_preserved
     # arrange
-    target = build_command("Payment::Charge") { define_method(:call!) { success(amount: { cents: 100 }, tags: %i[a b]) } }
+    target = build_command("Payment::Charge") { act { success(amount: { cents: 100 }, tags: %i[a b]) } }
     spy(target)
 
     # act
@@ -263,7 +263,7 @@ class EventsInlineTest < EventsTest
     called = []
     build_subscriber("Billing::OnApproved") do
       subscribe target
-      define_method(:call!) do
+      act do
         called << event
         success
       end

@@ -91,7 +91,7 @@ class EventsRelayTest < OutboxTest
     build_subscriber("Billing::OnApproved") do
       subscribe target
       subscribe target, on: :any
-      define_method(:call!) { success }
+      act { success }
     end
 
     # act
@@ -104,7 +104,7 @@ class EventsRelayTest < OutboxTest
   def test_unmatched_subscription_is_not_enqueued
     # arrange
     target = approve_command
-    other = build_command("Enrollment::Reject") { define_method(:call!) { success } }
+    other = build_command("Enrollment::Reject") { act { success } }
     Lucid::Case.subscribe(other, as: :other) { |_event| nil }
 
     # act

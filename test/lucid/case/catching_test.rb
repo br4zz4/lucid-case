@@ -85,7 +85,7 @@ class CatchingTest < Minitest::Test
   def test_exception_without_any_catch_propagates
     # arrange
     klass = build_case(parent: Lucid::Case::Command) do
-      def call! = raise(KeyError, "missing")
+      act { raise(KeyError, "missing") }
     end
 
     # act
@@ -179,7 +179,7 @@ class CatchingTest < Minitest::Test
   def test_catch_in_case_with_call_bang
     # arrange
     klass = build_case(parent: Lucid::Case::Command) do
-      def call! = raise(ArgumentError, "bad")
+      act { raise(ArgumentError, "bad") }
 
       catch(ArgumentError) { |ctx| failure(:bad_arg, error: ctx.error.message) }
     end
@@ -197,7 +197,7 @@ class CatchingTest < Minitest::Test
     klass = build_case(parent: Lucid::Case::Command) do
       attributes :error_class
 
-      def call! = raise(error_class, "x")
+      act { raise(error_class, "x") }
 
       catch(ArgumentError, KeyError) { |ctx| failure(:multi, error: ctx.error.class.name) }
     end
@@ -217,7 +217,7 @@ class CatchingTest < Minitest::Test
   def test_catch_matches_subclasses
     # arrange
     klass = build_case(parent: Lucid::Case::Command) do
-      def call! = raise(KeyError, "k")
+      act { raise(KeyError, "k") }
 
       catch(IndexError) { failure(:index) }
     end
@@ -247,7 +247,7 @@ class CatchingTest < Minitest::Test
     # arrange
     seen = []
     klass = build_case(parent: Lucid::Case::Command) do
-      def call!
+      act do
         User.create!(name: "Ana")
         raise "boom"
       end
@@ -271,7 +271,7 @@ class CatchingTest < Minitest::Test
   def test_catch_can_persist_after_rollback
     # arrange
     klass = build_case(parent: Lucid::Case::Command) do
-      def call!
+      act do
         User.create!(name: "inside")
         raise "boom"
       end
@@ -295,7 +295,7 @@ class CatchingTest < Minitest::Test
     klass = build_case(parent: Lucid::Case::Command) do
       attributes :value
 
-      def call! = raise("boom")
+      act { raise("boom") }
 
       catch(RuntimeError) do |ctx|
         captured = ctx.case
@@ -314,7 +314,7 @@ class CatchingTest < Minitest::Test
   def test_handler_runs_with_case_as_self
     # arrange
     klass = build_case(parent: Lucid::Case::Command) do
-      def call! = raise("boom")
+      act { raise("boom") }
 
       def label = "from instance"
 
@@ -331,7 +331,7 @@ class CatchingTest < Minitest::Test
   def test_child_inherits_handlers_without_leaking_to_base
     # arrange
     base = build_case("BaseCatch", parent: Lucid::Case::Command) do
-      def call! = raise(ArgumentError, "x")
+      act { raise(ArgumentError, "x") }
 
       catch(ArgumentError) { failure(:base) }
     end
@@ -351,7 +351,7 @@ class CatchingTest < Minitest::Test
   def test_no_exception_leaves_result_untouched
     # arrange
     klass = build_case(parent: Lucid::Case::Command) do
-      def call! = success(a: 1)
+      act { success(a: 1) }
 
       catch(StandardError) { failure(:never) }
     end

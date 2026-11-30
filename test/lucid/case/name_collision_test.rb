@@ -71,7 +71,7 @@ class NameCollisionTest < Minitest::Test
       def never_holds? = false
       def marker = :marker
 
-      def call!
+      act do
         raise ArgumentError, "boom" if fail_with == :raise
 
         User.create!(name: "collision")
@@ -100,7 +100,7 @@ class NameCollisionTest < Minitest::Test
       end
     else
       klass.class_eval do
-        def call!
+        act do
           self.class.calls += 1
           success(id: id, n: self.class.calls, log: log, run: run)
         end
@@ -194,7 +194,7 @@ class NameCollisionTest < Minitest::Test
   def test_private_log_and_run_methods_do_not_collide
     # arrange
     klass = build_case("Colliding::PrivateLog", parent: Lucid::Case::Command) do
-      def call!
+      act do
         success(ok: true)
       end
     end
@@ -214,7 +214,7 @@ class NameCollisionTest < Minitest::Test
       fail_if :holds?, with: :marker
       def holds? = true
       def marker = :marker
-      def call! = raise("body must not run")
+      act { raise("body must not run") }
     end
     define_colliding_methods(klass, PRIVATE_NAMES)
 
