@@ -70,7 +70,7 @@ end
 
 ## From `call!` to `act`
 
-Early versions of Lucid::Case declared the body of a single-step case with `def call!`. It still works, but it is deprecated and will be removed in 1.0. Declare the body with `act` instead, the same way you declare `step`. An `act` block has no `super` to call, and it runs on the case, so attributes and private methods are available.
+Early versions of Lucid::Case declared the body with `def call!`. It still works, but it is deprecated and will be removed in 1.0. Declare the body with `act` instead, the same way you declare `step`. The swap is mechanical: `act` runs as a method of the case, so attributes, private methods and an early `return` work as they did in `call!`. There is no `super` to call.
 
 Before:
 
