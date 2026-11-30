@@ -18,7 +18,7 @@ Each attribute becomes a reader. Keys that were not declared are ignored, and a 
 
 ## Validations
 
-`validates` is ActiveModel. If the inputs are invalid, `call!` does not run and the result is `failure(:invalid_attributes, errors: errors)`.
+`validates` is ActiveModel. If the inputs are invalid, `act` does not run and the result is `failure(:invalid_attributes, errors: errors)`.
 
 ```ruby
 class Invoices::Create < Lucid::Case::Command
@@ -48,7 +48,7 @@ failure(:not_allowed, reason: "closed")
 failure(reason: "boom")
 ```
 
-`success` has type `:ok`. `failure` takes a type, `:error` by default. Anything else returned from `call!` raises `UnexpectedResult`. See [Result](result.md).
+`success` has type `:ok`. `failure` takes a type, `:error` by default. Anything else returned from `act` raises `UnexpectedResult`. See [Result](result.md).
 
 ## kind
 
@@ -70,7 +70,7 @@ A command runs inside `ActiveRecord::Base.transaction(requires_new: true)`. Call
 class Orders::Cancel < Lucid::Case::Command
   attributes :order
 
-  def call!
+  act do
     order.items.each(&:restock!)
     return failure(:already_shipped, order: order) if order.shipped?
 
@@ -92,7 +92,7 @@ class Orders::Place < Lucid::Case::Command
   after_failure { |result| Rails.logger.warn("order failed: #{result.type}") }
   after_commit { |result| OrderMailer.with(order: result[:order]).confirmation.deliver_later }
 
-  def call!
+  act do
     ...
   end
 
@@ -106,7 +106,7 @@ end
 
 A hook is a method name or a block. Either way it receives the result, and a block runs on the case instance.
 
-After `call!` or the steps produce a result, the `after_success` hooks (on success) or `after_failure` hooks (on failure) run in declaration order, still inside the transaction. A hook that raises rolls the case back. Then the transaction commits or rolls back. `after_commit` hooks run last, only on success, once the outermost transaction has committed. If the case was called inside a transaction that later rolls back, they never run. With no transaction open they run right away.
+After `act` or the steps produce a result, the `after_success` hooks (on success) or `after_failure` hooks (on failure) run in declaration order, still inside the transaction. A hook that raises rolls the case back. Then the transaction commits or rolls back. `after_commit` hooks run last, only on success, once the outermost transaction has committed. If the case was called inside a transaction that later rolls back, they never run. With no transaction open they run right away.
 
 Put jobs, mailers and events in `after_commit`: they never see uncommitted data and never fire for a rolled-back case.
 

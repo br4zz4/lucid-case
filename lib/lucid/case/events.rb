@@ -24,7 +24,7 @@ module Lucid
     #     events :enabled
     #     event_payload { |result| { payment_id: result[:payment].id } }
     #
-    #     def call!
+    #     act do
     #       emit(:credit_limit_reached, customer_id: payment.customer_id) if payment.customer.at_limit?
     #       success(payment: payment)
     #     end

@@ -26,7 +26,7 @@ Every command that records produces a **Case event** when it finishes, named aft
 class Enrollment::Approve < Lucid::Case::Command
   attributes :enrollment
 
-  def call!
+  act do
     enrollment.update!(status: :approved)
     success(enrollment: enrollment)
   end
@@ -43,7 +43,7 @@ Turn recording on or off for one command with `events :enabled` or `events :disa
 
 ```ruby
 class Payment::Charge < Lucid::Case::Command
-  def call!
+  act do
     payment.capture!
     emit(:credit_limit_reached, customer_id: payment.customer_id) if payment.customer.at_limit?
     success(payment: payment)
@@ -61,7 +61,7 @@ A subscriber is a case of kind `:subscriber`. It declares what it reacts to with
 class Billing::OnEnrollmentApproved < Lucid::Case::Subscriber
   subscribe Enrollment::Approve
 
-  def call!
+  act do
     Billing::StartInvoice.call(enrollment: event.content[:enrollment])
     success
   end
@@ -190,7 +190,7 @@ A subscriber can receive the same event twice, and events are not ordered. Make 
 class Billing::OnEnrollmentApproved < Lucid::Case::Subscriber
   subscribe Enrollment::Approve
 
-  def call!
+  act do
     Invoice.find_or_create_by!(source_event_id: event.id) { |invoice| invoice.enrollment = event.content[:enrollment] }
     success
   end

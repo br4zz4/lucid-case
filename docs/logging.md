@@ -4,8 +4,14 @@ Errors raised by the gem inherit from `Lucid::Case::Error < StandardError`. Expe
 
 | Error | When | Fix |
 |---|---|---|
-| `UnexpectedResult` | `call!` returned something other than `success` or `failure`; a step returned something other than `continue`, `skip_to`, `success` or `failure`; the steps ended without a final result. | Return `success(...)` or `failure(...)`. End a pipeline with a step that does. |
-| `AmbiguousDefinition` | A class declares `step` and defines `call!`, in either order. Raised when the class loads. | Pick one. |
+| `UnexpectedResult` | `act` returned something other than `success` or `failure`: `Users::Create act must return success(...) or failure(...), got :ok`. | Return `success(...)` or `failure(...)`. |
+| `UnexpectedResult` | `act` returned `continue` or `skip_to`: `Users::Create act must return success(...) or failure(...); continue and skip_to only work in steps`. | Use steps, or return `success(...)` or `failure(...)`. |
+| `UnexpectedResult` | A step returned something other than `continue`, `skip_to`, `success` or `failure`; the steps ended without a final result. | Return one of them. End a pipeline with a step that returns `success(...)` or `failure(...)`. |
+| `AmbiguousDefinition` | `act` declared twice in the same class: `Users::Create declares act more than once`. Raised when the class loads. | Declare `act` once. A subclass can override it. |
+| `AmbiguousDefinition` | `act` after `step`: `Users::Create declares steps and cannot declare act`. Raised when the class loads. | Pick `act` or steps. |
+| `AmbiguousDefinition` | `step` after `act`: `Users::Create declares act and cannot declare step :a`. Raised when the class loads. | Pick `act` or steps. |
+| `AmbiguousDefinition` | `act` in a class (or parent) that defines `call!`: `Users::Create defines call! and cannot declare act`. Raised when the class loads. | Replace `call!` with `act`. |
+| `AmbiguousDefinition` | `call!` defined after `act`, in the class or a subclass: `Users::Create declares act and cannot define call!`. Raised when the class loads. | Replace `call!` with `act`. |
 | `InvalidKind` | `kind` with something other than `:command`, `:query` or `:subscriber`, or redeclaring a different kind. | Declare the kind once. Do not change it in a subclass of `Command` or `Query`. |
 | `SideEffectInQuery` | A query declares `transaction`, `after_success`, `after_failure` or `after_commit`, or `kind :query` comes after them. Raised when the class loads. | Make it a command, or move the side effect to the caller. |
 | `CacheOnCommand` | `cache` on a command. | Declare `kind :query` (or inherit from `Query`) before `cache`, or drop `cache`. |
@@ -18,11 +24,13 @@ Errors raised by the gem inherit from `Lucid::Case::Error < StandardError`. Expe
 | `UnserializableEvent` | The content or input of an event cannot be serialized (a lambda, a record that was not saved). | Pass primitives and saved records, or shape it with `event_payload`. |
 | `RelayFailed` | `Lucid::Case::Events.relay_pending` finished a batch in which a transport failed. The message lists the event ids. | Fix the transport; the rows stay pending and the next sweep retries. |
 
+Defining `call!` is not an error but emits one deprecation warning per class through `Lucid::Case.deprecator`: `Users::Create defines call!, which is deprecated and will be removed in lucid-case 1.0; declare the body with act do ... end`. See [Migrating](migrating-from-u-case.md#from-call-to-act).
+
 A few errors come from elsewhere:
 
 - `ActiveRecord::ReadOnlyError`: a query tried to write. Make it a command.
-- `ArgumentError`: invalid `transaction`, `cache`, `accumulate` or `logging` value, `catch` without classes or a block, a hook without a method or block, a `step` without a block, or `skip_to` a step that is not ahead.
-- `NotImplementedError`: a case with neither `call!` nor steps.
+- `ArgumentError`: `act` without a block (`act needs a block`), invalid `transaction`, `cache`, `accumulate` or `logging` value, `catch` without classes or a block, a hook without a method or block, a `step` without a block, or `skip_to` a step that is not ahead.
+- `NotImplementedError`: a case with no `act`, no steps and no `call!`: `Users::Create must declare act or steps`.
 - `NoMethodError`: `fresh` or `stale` on a command.
 
 ## Event lines

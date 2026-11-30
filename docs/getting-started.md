@@ -20,7 +20,7 @@ class Posts::Publish < Lucid::Case::Command
   attributes :post
   validates :post, kind: Post
 
-  def call!
+  act do
     return failure(:already_published, post: post) if post.published?
 
     post.update!(published_at: Time.current)
@@ -34,7 +34,7 @@ result.type
 result[:post]
 ```
 
-Pass the inputs as keywords or as a hash. `call!` has to return `success(...)` or `failure(...)`, otherwise the call raises `Lucid::Case::Error::UnexpectedResult`. The command runs in a transaction, so a failure undoes whatever it wrote. See [Commands](commands.md).
+Pass the inputs as keywords or as a hash. `act` has to return `success(...)` or `failure(...)`, otherwise the call raises `Lucid::Case::Error::UnexpectedResult`. The command runs in a transaction, so a failure undoes whatever it wrote. See [Commands](commands.md).
 
 ## A query
 
@@ -42,9 +42,7 @@ Pass the inputs as keywords or as a hash. `call!` has to return `success(...)` o
 class Posts::Count < Lucid::Case::Query
   attributes :author
 
-  def call!
-    success(total: Post.where(author: author).count)
-  end
+  act { success(total: Post.where(author: author).count) }
 end
 
 Posts::Count.call(author: author)[:total]

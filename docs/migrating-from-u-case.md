@@ -11,8 +11,9 @@ The method names are close, so most of the work is mechanical.
 | `Failure(:type, result: { a: 1 })` | `failure(:type, a: 1)` |
 | `Failure(result: { a: 1 })` | `failure(a: 1)`, type `:error` |
 | `transaction do ... end` in `call!` | gone, commands are transactional |
+| `def call!` | `act do ... end` |
 | `rescue X => e; Failure(...)` | `catch(X) { \|ctx\| failure(:type, error: ctx.error) }` |
-| `perform_later` inside `call!` | `after_commit { \|result\| ... }` |
+| `perform_later` inside `call!` (u-case) | `after_commit { \|result\| ... }` |
 | `Micro::Case::Result` in specs | `Lucid::Case::Result` |
 | hand-rolled caching | `Query` with `cache duration:` |
 
@@ -24,7 +25,7 @@ Replace the superclass with `Command` or `Query`. Rewrite `Success` and `Failure
 
 ## What behaves differently
 
-Commands roll back on `failure`, not only on exceptions. `after_commit` hooks run after the outermost transaction commits, where code in `call!` used to run before it. `success` and `failure` are private instance methods. A `call!` that returns something that is not a result raises `UnexpectedResult`.
+Commands roll back on `failure`, not only on exceptions. `after_commit` hooks run after the outermost transaction commits, where code in u-case's `call!` used to run before it. `success` and `failure` are private instance methods. An `act` that returns something that is not a result raises `UnexpectedResult`.
 
 ## Before and after
 
@@ -56,13 +57,57 @@ class Student::Create < Lucid::Case::Command
 
   after_commit { |result| StudentMailer.welcome(result[:student]).deliver_later }
 
-  catch(ActiveRecord::RecordNotUnique) { |ctx| failure(:duplicated, error: ctx.error) }
-
-  def call!
+  act do
     student = Student.new(params)
-    return failure(:invalid, errors: student.errors) unless student.save
+    next failure(:invalid, errors: student.errors) unless student.save
 
     success(student: student)
   end
+
+  catch(ActiveRecord::RecordNotUnique) { |ctx| failure(:duplicated, error: ctx.error) }
 end
 ```
+
+## From `call!` to `act`
+
+Early versions of Lucid::Case declared the body of a single-step case with `def call!`. It still works, but it is deprecated and will be removed in 1.0. Declare the body with `act` instead, the same way you declare `step`. An `act` block has no `super` to call, and it runs on the case, so attributes and private methods are available.
+
+Before:
+
+```ruby
+class Orders::Charge < Lucid::Case::Command
+  attributes :order
+
+  def call!
+    Gateway.charge(order)
+    success(order: order)
+  end
+end
+```
+
+After:
+
+```ruby
+class Orders::Charge < Lucid::Case::Command
+  attributes :order
+
+  act do
+    Gateway.charge(order)
+    success(order: order)
+  end
+end
+```
+
+Each class that defines `call!` emits one warning when it loads:
+
+```
+DEPRECATION WARNING: Orders::Charge defines call!, which is deprecated and will be removed in lucid-case 1.0; declare the body with act do ... end
+```
+
+In Rails the deprecator is registered as `Rails.application.deprecators[:lucid_case]`. To silence the warning while you migrate:
+
+```ruby
+Rails.application.deprecators[:lucid_case].behavior = :silence
+```
+
+Set `behavior = :raise` to make it an error in CI. A class cannot mix `act` with `call!` or with `step`; it raises `AmbiguousDefinition` when it loads.

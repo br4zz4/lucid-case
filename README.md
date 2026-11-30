@@ -1,6 +1,6 @@
 # Lucid::Case
 
-Use cases for Rails. You write the logic as a `call!` or as a list of steps, and the call comes back as a result you can branch on.
+Use cases for Rails. You write the logic as an `act` or as a list of steps, and the call comes back as a result you can branch on.
 
 ```ruby
 class Users::Create < Lucid::Case
@@ -12,14 +12,14 @@ class Users::Create < Lucid::Case
 
   after_commit { |result| WelcomeMailer.with(user: result[:user]).welcome.deliver_later }
 
-  catch(ActiveRecord::RecordNotUnique) { |context| failure(:email_taken, error: context.error.message) }
-
-  def call!
+  act do
     user = User.new(params)
     return failure(:invalid, errors: user.errors) unless user.save
 
     success(user: user)
   end
+
+  catch(ActiveRecord::RecordNotUnique) { |context| failure(:email_taken, error: context.error.message) }
 end
 
 Users::Create.call(params: { email: "ana@example.com" })
@@ -51,16 +51,14 @@ class ClassEnrollment::Create < Lucid::Case::Command
   fail_if :already_enrolled?, with: :student
   fail_if(:no_seats) { school_class.seats.zero? }
 
-  def call!
-    success(enrollment: ClassEnrollment.create!(student: student, school_class: school_class))
-  end
+  act { success(enrollment: ClassEnrollment.create!(student: student, school_class: school_class)) }
 end
 
 ClassEnrollment::Create.call(student_id: 1, school_class_id: 2)
   .on_failure(:class_full) { |result| flash[:alert] = result[:errors].first }
 ```
 
-Guards run in order after `validates` and before `call!`; the first one that holds ends the case with `failure(type, errors: [message])`. The message is read from `class_enrollment.create.class_full`, then `lucid_case.failures.class_full`, then `"Class full"`. `fail_with(:type, **content)` builds the same failure inside the body. See [Guards](docs/guards.md).
+Guards run in order after `validates` and before `act` or the steps; the first one that holds ends the case with `failure(type, errors: [message])`. The message is read from `class_enrollment.create.class_full`, then `lucid_case.failures.class_full`, then `"Class full"`. `fail_with(:type, **content)` builds the same failure inside the body. See [Guards](docs/guards.md).
 
 ## Steps
 
@@ -102,7 +100,7 @@ Provisioning::Run.call(provisioning: provisioning)
   .on_failure(:provisioning_failed) { |result| notify(result[:error]) }
 ```
 
-`continue` goes to the next step and can carry content, `skip_to(:step)` jumps ahead, `success` and `failure` end the case. A case has `call!` or steps, not both. `finally` is cleanup that always runs at the end, like Java's: here the lock is released after a success, a failure or an exception. The transaction is turned off on purpose: the DNS call is slow, and the `failed` status written in `catch` has to survive. See [Steps](docs/steps.md) and [Catch and finally](docs/catch.md).
+`continue` goes to the next step and can carry content, `skip_to(:step)` jumps ahead, `success` and `failure` end the case. A case has `act` or steps, not both. `finally` is cleanup that always runs at the end, like Java's: here the lock is released after a success, a failure or an exception. The transaction is turned off on purpose: the DNS call is slow, and the `failed` status written in `catch` has to survive. See [Steps](docs/steps.md) and [Catch and finally](docs/catch.md).
 
 ## Query
 
@@ -115,9 +113,7 @@ class Dashboard::Evolution < Lucid::Case
 
   attributes :period
 
-  def call!
-    success(points: Contract.where(period: period).group(:status).count)
-  end
+  act { success(points: Contract.where(period: period).group(:status).count) }
 end
 
 result = Dashboard::Evolution.call(period: period)
@@ -140,7 +136,7 @@ A command can publish what happened, and a subscriber reacts without the command
 class Billing::OnEnrollmentApproved < Lucid::Case::Subscriber
   subscribe Enrollment::Approve
 
-  def call!
+  act do
     Billing::StartInvoice.call(enrollment: event.content[:enrollment])
     success
   end

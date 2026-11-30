@@ -6,9 +6,7 @@ A query reads or computes. It never opens a transaction and cannot declare hooks
 class Reports::Revenue < Lucid::Case::Query
   attributes :period
 
-  def call!
-    success(total: Invoice.where(period: period).sum(:amount))
-  end
+  act { success(total: Invoice.where(period: period).sum(:amount)) }
 end
 ```
 

@@ -9,9 +9,7 @@ class ClassEnrollment::Create < Lucid::Case::Command
   fail_if :class_full?
   fail_if :already_enrolled?
 
-  def call!
-    success(enrollment: ClassEnrollment.create!(student: student, school_class: school_class))
-  end
+  act { success(enrollment: ClassEnrollment.create!(student: student, school_class: school_class)) }
 
   private
 
@@ -25,15 +23,15 @@ ClassEnrollment::Create.call(student_id: 1, school_class_id: 2)
   .on_failure(:class_full) { |result| flash[:alert] = result[:errors].first }
 ```
 
-When `class_full?` is true the result is `failure(:class_full, errors: ["Turma está com capacidade máxima"])` and `call!` never runs. The failure type is the method name without the trailing `?`. `errors` is always an array with the failure message.
+When `class_full?` is true the result is `failure(:class_full, errors: ["Turma está com capacidade máxima"])` and `act` never runs. The failure type is the method name without the trailing `?`. `errors` is always an array with the failure message.
 
 ## When it runs
 
-Guards run after the attribute validations (`validates`) and before `call!` or the steps:
+Guards run after the attribute validations (`validates`) and before `act` or the steps:
 
 1. `validates` fails: `failure(:invalid_attributes, errors:)`, no guard runs.
 2. Guards, in declaration order. A parent class guard runs before a subclass guard. The first one that holds wins and the next ones are not called.
-3. `call!` or the steps.
+3. `act` or the steps.
 
 A guard runs inside the transaction (commands) or with writes blocked (queries), and inside `catch`. An exception raised by a predicate goes to `catch` like any other. A guard failure is a normal failure: the transaction rolls back, `after_failure` runs, `after_commit` does not, and the Case event records the failure type.
 
@@ -90,7 +88,7 @@ An anonymous class has no name, so the lookup starts at `lucid_case.failures.<ty
 For a check that only makes sense in the middle of the body, `fail_with` builds the same failure.
 
 ```ruby
-def call!
+act do
   plan = calculate_plan
   return fail_with(:nothing_to_do, plan: plan) if plan.empty?
 
