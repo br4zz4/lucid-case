@@ -8,15 +8,15 @@ module Lucid
       module Serializer
         module_function
 
-        # @return [Array(Object, Object, Object)] +input+, +content+ and +context+ after a serialization round trip
+        # @return [Array(Object, Object)] +payload+ and +context+ after a serialization round trip
         # @raise [ActiveJob::SerializationError] when a value cannot be serialized
-        def round_trip(input, content, context)
-          ActiveJob::Arguments.deserialize(dump(input, content, context))
+        def round_trip(payload, context)
+          ActiveJob::Arguments.deserialize(dump(payload, context))
         end
 
-        # @return [Array] serialized form, safe to store as JSON
-        def dump(input, content, context)
-          ActiveJob::Arguments.serialize([normalize(input), normalize(content), normalize(context)])
+        # @return [Array] serialized form of +payload+ and +context+, safe to store as JSON
+        def dump(payload, context)
+          ActiveJob::Arguments.serialize([normalize(payload), normalize(context)])
         end
 
         # @return [Object] +value+ with ActiveModel::Errors and ActionController::Parameters turned into Hashes

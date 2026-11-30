@@ -30,12 +30,12 @@ module Lucid
         end
 
         # @return [Array<Lucid::Case::Event>] events that match +target+ and the given filters
-        def matching(events, target, type: nil, content: nil, input: nil, step: nil)
+        def matching(events, target, type: nil, payload: nil, step: nil)
           kind, name = describe(target, step)
           events.select do |event|
             event.kind == kind && event.name == name && event.step == step&.to_sym &&
               (type.nil? || event.type == type.to_sym) &&
-              subset?(content, event.content) && subset?(input, event.input)
+              subset?(payload, event.payload)
           end
         end
 

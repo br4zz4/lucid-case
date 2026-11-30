@@ -12,6 +12,7 @@ module Lucid
         # @raise [ArgumentError] when a load path does not exist
         def prepare!(root:, autoloader:, eager_load: false)
           Registry.clear!
+          Emitting.clear!
           directories = Lucid::Case.configuration.events.load_paths.map do |path|
             directory = File.expand_path(path.to_s, root.to_s)
             raise ArgumentError, "config.events.load_paths: #{path} does not exist (looked for #{directory})" unless Dir.exist?(directory)

@@ -2,25 +2,29 @@
 
 A command can publish what happened, and other code can react without the command knowing about it. Events are written in the same transaction as the command's data, so an event exists if and only if the data does.
 
-Events are off until you turn them on:
+Events need the outbox tables:
 
 ```sh
 bin/rails g lucid:case:events
 bin/rails db:migrate
 ```
 
-The generator creates the migrations for `lucid_case_events`, `lucid_case_deliveries` (deduplication) and `lucid_case_cursors` (ordered delivery), and `config/initializers/lucid_case_events.rb` with `recording = :enabled`, the `:outbox` store (and `:inline` in the test environment) and every other option commented with its default. Without the migration, keep `config.events.recording = :disabled` (the default).
+The generator creates the migrations for `lucid_case_events`, `lucid_case_deliveries` (deduplication) and `lucid_case_cursors` (ordered delivery), and `config/initializers/lucid_case_events.rb` with the `:outbox` store (and `:inline` in the test environment) and every other option commented with its default. There is no switch to turn recording on: a Command records an event only when a Subscriber wants it.
 
 ## Choosing
 
 - **Store:** use `:outbox` (default) when an event must not be lost: it survives a crash between the commit and the delivery. Use `:inline` for tests and for apps that do not want the migration: there is no table and it is at-most-once.
-- **Case event or `emit`:** subscribe to the Case event when the fact is "this command finished" (`Enrollment::Approve`). Use `emit` for a fact the result does not tell, like a limit reached halfway through.
+- **Case event, `emits` or `emit`:** subscribe to the Case event when the fact is "this command finished" (`Enrollment::Approve`). Use `emits` to name a fact with an explicit payload (also for data that is sensitive on purpose), and `emit` for a fact the result does not tell, like a limit reached halfway through.
 - **Subscriber or block:** a `Lucid::Case::Subscriber` when the reaction has logic, needs a transaction or may call commands. A named block (`Lucid::Case.subscribe(..., as:)`) for a one-liner such as enqueueing a job.
 - **`stale_on` or subscriber:** to drop a query's cache use `stale_on`, which runs right after the commit in the same process; a subscriber would run later, in a job.
 
+## What an event carries
+
+An event has a **name**, the **type** of the outcome, whether it succeeded, and a **payload**. The payload is what the Subscribers ask for: the union of their `attributes`, taken from the result of the case (or of the step, or of the `emit`). The `input` of the case never goes in an event, and a result key nobody asks for is not stored. A Command records an event only when some Subscriber matches it, so a case nobody listens to writes nothing and never tries to serialize its values.
+
 ## Case events
 
-Every command that records produces a **Case event** when it finishes, named after the class: `Enrollment::Approve` becomes `enrollment.approve`. Nothing to write in the command.
+Every Command that has a Subscriber produces a **Case event** when it finishes, named after the class: `Enrollment::Approve` becomes `enrollment.approve`. Nothing to write in the command: the Subscriber says what it uses.
 
 ```ruby
 class Enrollment::Approve < Lucid::Case::Command
@@ -28,30 +32,65 @@ class Enrollment::Approve < Lucid::Case::Command
 
   act do
     enrollment.update!(status: :approved)
-    success(enrollment: enrollment)
+    success(enrollment: enrollment, receipt_url: receipt_url)
+  end
+end
+
+class Billing::OnEnrollmentApproved < Lucid::Case::Subscriber
+  subscribe Enrollment::Approve
+  attributes :enrollment
+
+  act do
+    Billing::StartInvoice.call(enrollment: enrollment)
+    success
   end
 end
 ```
 
-A success records an event with type `:ok`. A `failure(:card_declined)` records one with that type, written after the rollback of the case. An exception records nothing: it is a bug, and goes to your error tracker. Queries and subscribers never record.
+The event of `Enrollment::Approve` carries `{ enrollment: <record> }` and nothing else: `receipt_url` stays in the result for the controller, and the `input` is not recorded. A success records an event with type `:ok`. A `failure(:card_declined)` records one with that type, written after the rollback of the case, and carries the keys the Subscribers of that outcome ask for. An exception records nothing: it is a bug, and goes to your error tracker. Queries and subscribers never record.
 
-Turn recording on or off for one command with `events :enabled` or `events :disabled`, which win over `config.events.recording`.
+A Subscriber asks for a key the result does not have, and has no `default:`: the command raises `MissingEventPayload` where the event is recorded, so the test of the emitter fails with the subscriber, the key and what to declare.
+
+### Sensitive keys
+
+A key that matches the app's `filter_parameters` (`password`, `token`, `secret`...) cannot be asked for with `subscribe ClassName`: it raises `SensitivePayload`, with the way out. Ask for an id and load the data in the Subscriber, or let the emitter publish it on purpose with `emits` (below).
+
+## Declaring a fact: `emits`
+
+`emits` gives a name to a fact and sets its payload in the Command itself. It is for events that are not "this command finished", and for data that is sensitive on purpose.
+
+```ruby
+class User::Invite < Lucid::Case::Command
+  emits :user_invited, on: :success, payload: %i[user reset_token]
+  emits :invite_refused, on: :already_member, payload: ->(result) { { email: email } }
+  emits :schema_provisioned, after: :provision_schema, payload: %i[organization]
+end
+
+class Account::OnUserInvited < Lucid::Case::Subscriber
+  subscribe :user_invited
+  attributes :user, :reset_token
+end
+```
+
+- `on:` takes `:success`, `:failure`, `:any` or failure types, and publishes when the case ends with that outcome. `after:` takes a step and publishes when it ends with `continue` or `skip_to`, with the content accumulated until then. Exactly one of them is required.
+- `payload:` is a list of keys of the result (or of the accumulated content), or a callable run in the case that receives the result. A listed key the result does not have raises `MissingEventPayload`. The payload is the emitter's declaration, so there is no `filter_parameters` check.
+- The event is recorded only when something subscribes to its name. When the app loads, `Lucid::Case::Events.verify!` checks that the step of `after:` exists and that a payload given as a list carries every required attribute of the Subscribers (`InvalidSubscription`).
 
 ## Custom events
 
-`emit` publishes a fact beyond the result of the command:
+`emit` publishes a fact beyond the result of the command, from inside the body:
 
 ```ruby
 class Payment::Charge < Lucid::Case::Command
   act do
     payment.capture!
-    emit(:credit_limit_reached, customer_id: payment.customer_id) if payment.customer.at_limit?
+    emit(:credit_limit_reached, customer_id: payment.customer_id, secret_note: "x") if payment.customer.at_limit?
     success(payment: payment)
   end
 end
 ```
 
-Two events come out of one call: the Case event `payment.charge` (always) and the Custom event `credit_limit_reached` (only when the `if` holds). `:credit_limit_reached` and `"credit_limit_reached"` are the same event. `emit` in a query or a subscriber raises `EmitOutsideCommand`, and it does nothing when recording is off.
+`emit(name, **data)` and `emits` look alike on purpose, as `validate` and `validates` do: `emits` declares the fact on the class for an outcome, `emit` publishes it now, for a fact that depends on a condition in the middle of the body. The payload of an `emit` is the keys the Subscribers ask for, taken from `data`: `secret_note` above is stored only if a Subscriber asks for it. `:credit_limit_reached` and `"credit_limit_reached"` are the same event. `emit` in a query or a subscriber raises `EmitOutsideCommand`.
 
 ## Subscribers
 
@@ -60,13 +99,16 @@ A subscriber is a case of kind `:subscriber`. It declares what it reacts to with
 ```ruby
 class Billing::OnEnrollmentApproved < Lucid::Case::Subscriber
   subscribe Enrollment::Approve
+  attributes :enrollment
 
   act do
-    Billing::StartInvoice.call(enrollment: event.content[:enrollment])
+    Billing::StartInvoice.call(enrollment: enrollment)
     success
   end
 end
 ```
+
+The `attributes` of a Subscriber (except `event`) are the payload it asks for. They are filled from `event.payload`, each one is required unless it has a `default:`, and one that the event does not carry raises `MissingEventPayload`: in the test of the emitter when it is recorded, or at delivery for an old event (the delivery is retried and the error reaches your tracker). A `validates` that fails in a Subscriber raises `InvalidEventPayload` instead of returning a `failure`, because a wrong payload is a bug, not a business outcome. `event` is still available (`event.payload`, `event.name`, `event.id`).
 
 A subscriber is transactional like a command (`transaction :disabled` works), accepts `step`, `catch`, `finally` and hooks, and never produces events of its own: the commands it calls produce theirs. It can be called directly in a test with `Billing::OnEnrollmentApproved.call(event: event)`.
 
@@ -94,12 +136,12 @@ end
 For a small reaction that does not deserve a class, subscribe a block with a name:
 
 ```ruby
-Lucid::Case.subscribe(Enrollment::Approve, as: :guardian_mailer) do |event|
-  GuardianMailer.approved(event.content[:enrollment]).deliver_later
+Lucid::Case.subscribe(Enrollment::Approve, as: :guardian_mailer, attributes: %i[enrollment]) do |event|
+  GuardianMailer.approved(event.payload[:enrollment]).deliver_later
 end
 ```
 
-`as:` is the identity of the subscriber and is required when deduplication is on or the subscription is `ordered`. Without it the gem derives an id from the file and line of the declaration, which is stable across processes and reloads; give an explicit `as:` if you move the code around while events are pending.
+A block asks for its payload with `attributes:`, since it has no class to declare them in. `as:` is the identity of the subscriber and is required when deduplication is on or the subscription is `ordered`. Without it the gem derives an id from the file and line of the declaration, which is stable across processes and reloads; give an explicit `as:` if you move the code around while events are pending.
 
 ### Where subscribers load
 
@@ -117,7 +159,7 @@ A subscriber can follow a step of a stepped command:
 subscribe Order::Place, step: :reserve_stock
 ```
 
-The step event carries the content of the `continue`, `skip_to` or `success` that ended the step, and is only recorded when some subscriber asks for that step.
+The step event carries the keys the Subscribers ask for from the `continue`, `skip_to` or `success` that ended the step, and is only recorded when some subscriber asks for that step. To publish a fact after a step with an explicit payload, see `emits ... after:`.
 
 The rule is that **the event follows the data**. In a transactional case, if a later step fails, the transaction rolls back, the reservation is gone, and so is the event. In a case with `transaction :disabled`, each step commits on its own:
 
@@ -133,19 +175,9 @@ If `configure_dns` raises, the status `running` stays in the database, and so do
 
 ## The event
 
-Subscribers receive a `Lucid::Case::Event`: `id` (a UUID), `kind` (`:case`, `:step` or `:custom`), `name`, `source` (the class that produced it), `step`, `type`, `success?`, `input`, `content`, `context`, `occurred_at`, `to_h` and `Event.from_h`.
+Subscribers receive a `Lucid::Case::Event`: `id` (a UUID), `kind` (`:case`, `:step` or `:custom`), `name`, `source` (the class that produced it), `step`, `type`, `success?`, `payload`, `context`, `occurred_at`, `to_h` and `Event.from_h`.
 
-`input` holds the attributes of the case and `content` the content of the result (the keywords of `emit` in a custom event). Both go through `ActiveJob::Arguments`, like the arguments of a job: records become GlobalIDs and come back reloaded when the subscriber runs, so it sees the record as it is then, not a copy. `input` is passed through `filter_parameters` first, so a `password` is stored as `[FILTERED]`. `content` is not filtered: it is business data, and personal data in it is up to you.
-
-Something that cannot be serialized (a lambda, a record that was not saved) raises `UnserializableEvent`. In a transactional case that rolls everything back. In a case with `transaction :disabled` the data is already written, so the exception rises and, with logging on, a line says the event was lost.
-
-To send less, shape the content yourself. The event then carries no input:
-
-```ruby
-class Enrollment::Approve < Lucid::Case::Command
-  event_payload { |result| { enrollment_id: result[:enrollment].id } }
-end
-```
+`payload` goes through `ActiveJob::Arguments`, like the arguments of a job: records become GlobalIDs and come back reloaded when the subscriber runs, so it sees the record as it is then, not a copy. Something that cannot be serialized (a lambda, a record that was not saved) raises `UnserializableEvent`, and only when a Subscriber asked for that key. In a transactional case that rolls everything back. In a case with `transaction :disabled` the data is already written, so the exception rises and, with logging on, a line says the event was lost.
 
 ## Delivery
 
@@ -189,9 +221,10 @@ A subscriber can receive the same event twice, and events are not ordered. Make 
 ```ruby
 class Billing::OnEnrollmentApproved < Lucid::Case::Subscriber
   subscribe Enrollment::Approve
+  attributes :enrollment
 
   act do
-    Invoice.find_or_create_by!(source_event_id: event.id) { |invoice| invoice.enrollment = event.content[:enrollment] }
+    Invoice.find_or_create_by!(source_event_id: event.id) { |invoice| invoice.enrollment = enrollment }
     success
   end
 end
@@ -209,7 +242,7 @@ subscribe Ledger::Post, ordered: true
 
 If the second event fails, the third waits until the second passes. That is what ordering costs, so it is off by default and per subscription. Order follows the id of the outbox row: two transactions that commit out of id order can be delivered in commit order, so do not use it to rebuild state that depends on a strict global sequence. A subscriber that starts being ordered begins at position 0 and replays the matching rows still in the table (up to `retention`). See "Ordered delivery" below.
 
-Records that were destroyed before delivery cannot be reloaded: for a command that destroys its record, shape the event with `event_payload` and ids. A delivery job drops an event whose records are gone (and logs it).
+Records that were destroyed before delivery cannot be reloaded: for a command that destroys its record, return the ids and ask for them. A delivery job drops an event whose records are gone (and logs it).
 
 ## Context
 
@@ -230,7 +263,7 @@ config.events.table_name = "public.lucid_case_events"
 
 ## Observers
 
-An observer is called where an event is born, synchronously: inside the transaction of a success, after the rollback of a failure (a typed `failure`, a `fail_if` guard or `validates`), and never for an exception. It runs whether or not `config.events.recording` is on, whatever the store, and `events :disabled` on a Command turns it off for that Command.
+An observer is called where an event is born, synchronously: inside the transaction of a success, after the rollback of a failure (a typed `failure`, a `fail_if` guard or `validates`), and never for an exception. It runs whether or not any Subscriber exists, whatever the store, and receives an `ObservedEvent` with the complete `input` and `content` of the case, in process: nothing of it is serialized or stored. That makes observers the place for audit trails, metrics and structured logs of every case.
 
 ```ruby
 Lucid::Case.configure do |config|

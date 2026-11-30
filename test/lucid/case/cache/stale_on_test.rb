@@ -5,7 +5,6 @@ class StaleOnTest < OutboxTest
 
   def setup
     super
-    Lucid::Case.configuration.events.recording = :disabled
     @original_cache_in_use = Lucid::Case.instance_variable_get(:@cache_in_use)
     @store = ActiveSupport::Cache::MemoryStore.new
     config = Lucid::Case.configuration
@@ -110,7 +109,7 @@ class StaleOnTest < OutboxTest
 
     # assert
     assert_equal 1, received.size
-    assert_kind_of Lucid::Case::Event, received.first
+    assert_kind_of Lucid::Case::Events::ObservedEvent, received.first
     assert_equal({ period: "2026-11" }, received.first.content)
     assert_equal "2026-11", received.first.input[:period]
   end
@@ -226,10 +225,10 @@ class StaleOnTest < OutboxTest
     refute hit?(query)
   end
 
-  def test_works_with_recording_disabled_inline_and_outbox
+  def test_invalidates_without_subscribers_for_inline_and_outbox
     %i[inline outbox].each do |store|
       # arrange
-      with_events(store: store, recording: :disabled)
+      with_events(store: store)
       command = approve("Enrollment::Approve")
       query = evolution { stale_on command }
       warm(query)
@@ -245,10 +244,11 @@ class StaleOnTest < OutboxTest
     end
   end
 
-  def test_recording_enabled_records_event_besides_invalidating
+  def test_a_subscriber_records_the_event_besides_invalidating
     # arrange
-    with_events(store: :outbox, recording: :enabled)
+    with_events(store: :outbox)
     command = approve
+    spy(command, attributes: [:period])
     query = evolution { stale_on command }
     warm(query)
 
@@ -343,7 +343,7 @@ class StaleOnTest < OutboxTest
 
   def test_stale_on_does_not_interfere_with_subscribers
     # arrange
-    with_events(store: :outbox, recording: :enabled)
+    with_events(store: :outbox)
     command = approve
     build_subscriber("Billing::OnApproved") do
       subscribe command

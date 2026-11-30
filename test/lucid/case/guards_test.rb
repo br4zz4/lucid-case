@@ -695,6 +695,7 @@ class GuardsEventsTest < EventsTest
       fail_if :class_full?
       def class_full? = true
     end
+    spy(command, on: :failure)
 
     # act
     command.call

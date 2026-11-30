@@ -10,6 +10,7 @@ module Lucid
       config.after_initialize do
         Lucid::Case.booted!
         Lucid::Case.validate_configuration!
+        Lucid::Case::Events.verify!
       end
     end
   end

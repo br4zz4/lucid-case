@@ -23,7 +23,7 @@ class EventsDeliveryJobTest < OutboxTest
     # arrange
     target = approve_command
     received = []
-    Lucid::Case.subscribe(target, as: :listener) { |event| received << event }
+    Lucid::Case.subscribe(target, as: :listener, attributes: [:enrollment]) { |event| received << event }
     row = record_event(target)
 
     # act
@@ -33,7 +33,7 @@ class EventsDeliveryJobTest < OutboxTest
     event = received.sole
     assert_kind_of Lucid::Case::Event, event
     assert_equal row.uuid, event.id
-    assert_equal Order.last, event.content[:enrollment]
+    assert_equal Order.last, event.payload[:enrollment]
     assert_equal "enrollment.approve", event.name
   end
 
@@ -43,6 +43,7 @@ class EventsDeliveryJobTest < OutboxTest
     received = []
     build_subscriber("Billing::OnApproved") do
       subscribe target
+      attributes :enrollment
       act do
         received << event
         success
@@ -55,7 +56,7 @@ class EventsDeliveryJobTest < OutboxTest
 
     # assert
     assert_equal [row.uuid], received.map(&:id)
-    assert_equal Order.last, received.first.content[:enrollment]
+    assert_equal Order.last, received.first.payload[:enrollment]
   end
 
   def test_context_is_restored_by_around_delivery_in_the_job
@@ -286,8 +287,8 @@ class EventsDeliveryJobTest < OutboxTest
     Lucid::Case.configuration.events.transport = :active_job
     target = approve_command
     called = []
-    Lucid::Case.subscribe(target, as: :first) { |event| called << [:first, event.content[:enrollment].class] }
-    Lucid::Case.subscribe(target, as: :second) { |event| called << [:second, event.content[:enrollment].class] }
+    Lucid::Case.subscribe(target, as: :first, attributes: [:enrollment]) { |event| called << [:first, event.payload[:enrollment].class] }
+    Lucid::Case.subscribe(target, as: :second, attributes: [:enrollment]) { |event| called << [:second, event.payload[:enrollment].class] }
 
     # act
     perform_inline { target.call(enrollment: Order.create!(status: "a")) }

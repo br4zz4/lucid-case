@@ -12,8 +12,7 @@ class EventTest < Minitest::Test
         step: nil,
         type: :ok,
         success: true,
-        input: { enrollment_id: 1 },
-        content: { approved: true },
+        payload: { approved: true },
         context: { tenant: "alfa" },
         occurred_at: Time.utc(2026, 11, 19, 12, 0, 0)
       }.merge(overrides)
@@ -29,8 +28,9 @@ class EventTest < Minitest::Test
 
     # assert
     assert_equal ["0b6c6d52-6a1c-4c53-9b21-7b2f6f6f1a11", :case, "enrollment.approve", "Enrollment::Approve", :start, :ok], values
-    assert_equal({ enrollment_id: 1 }, event.input)
-    assert_equal({ approved: true }, event.content)
+    assert_equal({ approved: true }, event.payload)
+    refute_respond_to event, :input
+    refute_respond_to event, :content
     assert_equal({ tenant: "alfa" }, event.context)
     assert_equal Time.utc(2026, 11, 19, 12, 0, 0), event.occurred_at
   end
@@ -43,8 +43,7 @@ class EventTest < Minitest::Test
     assert_nil event.step
     assert_nil event.type
     assert event.success?
-    assert_equal({}, event.input)
-    assert_equal({}, event.content)
+    assert_equal({}, event.payload)
     assert_equal({}, event.context)
   end
 

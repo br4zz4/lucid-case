@@ -9,6 +9,7 @@ class EventsOutboxTest < OutboxTest
   def test_success_records_one_case_row
     # arrange
     command = approve_command
+    spy(command, attributes: [:enrollment])
     order = Order.create!(status: "pending")
 
     # act
@@ -31,6 +32,7 @@ class EventsOutboxTest < OutboxTest
   def test_row_rebuilds_the_event_with_reloaded_record
     # arrange
     command = approve_command
+    spy(command, attributes: [:enrollment])
     order = Order.create!(status: "pending")
     Lucid::Case.configuration.events.context = -> { { tenant: "alfa" } }
     transport = collect_events
@@ -43,37 +45,50 @@ class EventsOutboxTest < OutboxTest
     published = transport.published.first
     assert_kind_of Lucid::Case::Event, event
     assert_equal published.id, event.id
-    assert_equal order, event.content[:enrollment]
-    refute_same order, event.content[:enrollment]
+    assert_equal order, event.payload[:enrollment]
+    refute_same order, event.payload[:enrollment]
     assert_equal({ tenant: "alfa" }, event.context)
     assert_equal :ok, event.type
     assert_equal :case, event.kind
     assert_equal published, event
   end
 
-  def test_input_is_filtered_in_the_stored_event
+  def test_input_is_not_stored
     # arrange
-    Lucid::Case.configuration.filter_parameters = [:password]
     command = build_command("Users::Create") do
       attributes :params
-      act { success }
+      act { success(email: params[:email]) }
     end
+    spy(command, attributes: [:email])
 
     # act
     command.call(params: { email: "a@x.com", password: "123456" })
 
     # assert
-    event = record_class.sole.to_event
-    assert_equal "[FILTERED]", event.input[:params][:password]
-    assert_equal "a@x.com", event.input[:params][:email]
+    assert_equal({ email: "a@x.com" }, record_class.sole.to_event.payload)
+    refute_includes record_class.sole.payload.to_s, "123456"
+  end
+
+  def test_command_without_subscriber_writes_no_row
+    # arrange
+    command = approve_command
+
+    # act
+    command.call(enrollment: Order.create!(status: "a"))
+
+    # assert
+    assert_equal 0, record_class.count
   end
 
   def test_row_persists_context_column
     # arrange
     Lucid::Case.configuration.events.context = -> { { tenant: "alfa" } }
 
+    command = approve_command
+    spy(command)
+
     # act
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    command.call(enrollment: Order.create!(status: "a"))
 
     # assert
     assert_equal({ "tenant" => "alfa" }, record_class.sole.context)
@@ -87,6 +102,8 @@ class EventsOutboxTest < OutboxTest
         failure(:card_declined)
       end
     end
+
+    spy(command, on: :any)
 
     # act
     command.call
@@ -103,6 +120,8 @@ class EventsOutboxTest < OutboxTest
     # arrange
     command = build_command("Payment::Charge") { act { raise "boom" } }
 
+    spy(command, on: :any)
+
     # act / assert
     assert_raises(RuntimeError) { command.call }
     assert_equal 0, record_class.count
@@ -115,6 +134,8 @@ class EventsOutboxTest < OutboxTest
       act { raise Timeout::Error }
     end
 
+    spy(command, on: :any)
+
     # act
     command.call
 
@@ -125,6 +146,7 @@ class EventsOutboxTest < OutboxTest
   def test_outer_rollback_removes_the_row
     # arrange
     command = approve_command
+    spy(command, attributes: [:enrollment])
     order = Order.create!(status: "a")
 
     # act
@@ -140,6 +162,7 @@ class EventsOutboxTest < OutboxTest
   def test_row_is_written_inside_the_same_transaction
     # arrange
     command = approve_command
+    spy(command, attributes: [:enrollment])
     order = Order.create!(status: "a")
     seen = nil
 
@@ -157,6 +180,8 @@ class EventsOutboxTest < OutboxTest
   def test_failure_row_is_removed_by_outer_rollback
     # arrange
     command = build_command("Payment::Charge") { act { failure(:card_declined) } }
+
+    spy(command, on: :any)
 
     # act
     ActiveRecord::Base.transaction do
@@ -177,6 +202,9 @@ class EventsOutboxTest < OutboxTest
       end
     end
 
+    spy(command)
+    spy(:credit_limit_reached, as: :custom_spy, attributes: [:customer_id])
+
     # act
     command.call
 
@@ -186,7 +214,7 @@ class EventsOutboxTest < OutboxTest
     assert_equal "credit_limit_reached", custom.name
     assert_nil custom.result_type
     assert_equal "payment.charge", record_class.find_by!(kind: "case").name
-    assert_equal({ customer_id: 9 }, custom.to_event.content)
+    assert_equal({ customer_id: 9 }, custom.to_event.payload)
   end
 
   def test_emit_disappears_with_the_rollback
@@ -197,6 +225,9 @@ class EventsOutboxTest < OutboxTest
         failure(:card_declined)
       end
     end
+
+    spy(command, on: :any)
+    spy(:credit_limit_reached, as: :custom_spy)
 
     # act
     command.call
@@ -220,7 +251,7 @@ class EventsOutboxTest < OutboxTest
     step_row = record_class.find_by!(kind: "step")
     assert_equal "reserve_stock", step_row.step
     assert_equal "order.place", step_row.name
-    assert_equal 2, record_class.count
+    assert_equal 1, record_class.count
   end
 
   def test_step_without_subscription_records_no_step_row
@@ -229,6 +260,8 @@ class EventsOutboxTest < OutboxTest
       step(:reserve_stock) { continue }
       step(:charge_card) { success }
     end
+
+    spy(command)
 
     # act
     command.call
@@ -246,36 +279,12 @@ class EventsOutboxTest < OutboxTest
       end
     end
 
+    spy(command, attributes: [:callback])
+
     # act / assert
     assert_raises(Error::UnserializableEvent) { command.call }
     assert_equal 0, User.count
     assert_equal 0, record_class.count
-  end
-
-  def test_recording_disabled_writes_nothing
-    # arrange
-    with_events(store: :outbox, recording: :disabled)
-
-    # act
-    approve_command.call(enrollment: Order.create!(status: "a"))
-
-    # assert
-    assert_equal 0, record_class.count
-  end
-
-  def test_case_level_events_enabled_records_with_global_disabled
-    # arrange
-    with_events(store: :outbox, recording: :disabled)
-    command = build_command("Payment::Charge") do
-      events :enabled
-      act { success }
-    end
-
-    # act
-    command.call
-
-    # assert
-    assert_equal 1, record_class.count
   end
 
   def test_record_table_name_follows_configuration
@@ -312,9 +321,11 @@ class EventsOutboxTest < OutboxTest
     Lucid::Case.configuration.events.table_name = "custom_events"
     record_class.reset_column_information
     transport = collect_events
+    command = approve_command
+    spy(command)
 
     # act
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    command.call(enrollment: Order.create!(status: "a"))
     travel 8.days
     Lucid::Case::Events.relay_pending
 

@@ -22,14 +22,15 @@ module Lucid
           # @param step [Symbol, nil] subscribe to a step of the Command
           # @param ordered [Boolean] deliver in order, one at a time
           # @param as [Symbol, String, nil] identity of a block subscription
+          # @param attributes [Array<Symbol>, nil] payload keys a block subscription asks for
           #
           # @raise [Lucid::Case::Error::SubscribeOutsideSubscriber] in a Command or Query
           # @raise [Lucid::Case::Error::InvalidSubscription] on an invalid target, step or +on+
-          def subscribe(target, on: nil, step: nil, ordered: false, as: nil, &block)
+          def subscribe(target, on: nil, step: nil, ordered: false, as: nil, attributes: nil, &block)
             if equal?(Lucid::Case)
               raise ArgumentError, "Lucid::Case.subscribe needs a block" unless block
 
-              lucid_register_subscription(target, on: on, step: step, ordered: ordered, subscriber_id: as, handler: block, global: true)
+              lucid_register_subscription(target, on: on, step: step, ordered: ordered, subscriber_id: as, handler: block, global: true, block_attributes: attributes)
             else
               unless subscriber?
                 raise Error::SubscribeOutsideSubscriber, "#{name || 'a case'} is a #{kind}: subscribe is only available in Lucid::Case::Subscriber"
@@ -42,13 +43,13 @@ module Lucid
 
           private
 
-          def lucid_register_subscription(target, on:, step:, ordered:, subscriber_id:, handler:, global:)
+          def lucid_register_subscription(target, on:, step:, ordered:, subscriber_id:, handler:, global:, block_attributes: nil)
             kind, target_name = lucid_resolve_target(target, step)
             on = lucid_resolve_on(kind, on)
             subscriber_id = lucid_resolve_subscriber_id(subscriber_id, ordered, global)
             Registry.register(
               Subscription.new(target_name: target_name, kind: kind, step: step&.to_sym, on: on, ordered: ordered ? true : false,
-                               subscriber_id: subscriber_id, handler: handler)
+                               subscriber_id: subscriber_id, handler: handler, block_attributes: block_attributes)
             )
           end
 

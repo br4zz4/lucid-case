@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.0
+
+Events are recorded on demand, with the payload the subscribers ask for.
+
+- A Command records an event only when a Subscriber matches it. A case nobody listens to writes nothing and never serializes its values.
+- The payload of an event is the union of the `attributes` of its Subscribers, taken from the result of the case (or of the step, or of the `emit`). The `input` of the case is never recorded. A key a Subscriber asks for and the result lacks raises `MissingEventPayload`; a key that matches `filter_parameters` asked through `subscribe ClassName` raises `SensitivePayload`.
+- `Lucid::Case::Event` has `payload` and no longer `input` or `content`. `assert_event`, `assert_no_event` and `emit_event` take `payload:`. While capturing, a Command records even without Subscribers, with an empty payload.
+- A Subscriber fills its `attributes` from `event.payload`: required unless it has a `default:`, and `validates` that fails raises `InvalidEventPayload`. A block subscription declares `attributes:`.
+- `emits :name, on:|after:, payload:` declares a named fact with an explicit payload (the way to publish a sensitive key on purpose); `emit(:name, **data)` keeps publishing from the body. `Lucid::Case::Events.verify!` runs after boot and checks `after:` steps and list payloads against the Subscribers.
+- Observers are unchanged and receive an `ObservedEvent` with the complete `input` and `content`.
+- Removed: `config.events.recording`, `events :enabled|:disabled`, `event_payload` and `Event#input` / `Event#content`.
+- `rails g lucid:case:upgrade` creates the migration that moves the outbox to the new format (pending rows keep their content as payload, delivered rows are deleted).
+
+Upgrading from 1.x: run `bin/rails g lucid:case:upgrade` and migrate; remove `recording`, `events` and `event_payload`; declare `attributes` in each Subscriber (they replace `event.content[...]`), and return from the case the keys they ask for; use `emits` for a sensitive value that must travel.
+
 ## 1.1.0
 
 `Result#errors` and `Result::Error`.

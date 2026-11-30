@@ -90,6 +90,6 @@ end
 
 Without a mapping it calls `stale`, dropping every entry of the query in the current scope. With a mapping each value is a callable that receives the event and returns the input to drop, so `period:` above calls `stale(period: ...)`. The mapping has to cover the attributes the entry was cached with, exactly like `stale(period: ...)`. `on:` and `step:` work as in `subscribe`.
 
-The invalidation runs in the process that produced the event, right after the commit, and never goes through the outbox or a job: a delayed job would leave a window where the screen shows data already changed. It does not need `config.events.recording`. A rolled back command invalidates nothing. If the process dies at that instant the worst case is the entry expiring by its TTL.
+The invalidation runs in the process that produced the event, right after the commit, and never goes through the outbox or a job: a delayed job would leave a window where the screen shows data already changed. It does not need an outbox row or a Subscriber. A rolled back command invalidates nothing. If the process dies at that instant the worst case is the entry expiring by its TTL.
 
 `stale_on` outside a query raises `InvalidSubscription`.

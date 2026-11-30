@@ -11,13 +11,14 @@ class RSpecMatcherTest < OutboxTest
     hold_events
   end
 
-  def test_emit_event_with_type_and_content_passes
+  def test_emit_event_with_type_and_payload_passes
     # arrange
     command = approve_command
+    spy(command, attributes: [:enrollment])
     order = Order.create!(status: "pending")
 
     # act
-    matcher = emit_event(command).with(type: :ok, content: { enrollment: order })
+    matcher = emit_event(command).with(type: :ok, payload: { enrollment: order })
 
     # assert
     expect { command.call(enrollment: order) }.to matcher
@@ -71,8 +72,10 @@ class RSpecMatcherTest < OutboxTest
       end
     end
 
+    spy(:credit_limit_reached, attributes: [:customer_id])
+
     # act
-    matcher = emit_event(:credit_limit_reached).with(content: { customer_id: 9 })
+    matcher = emit_event(:credit_limit_reached).with(payload: { customer_id: 9 })
 
     # assert
     expect { command.call }.to matcher
@@ -92,7 +95,7 @@ class RSpecMatcherTest < OutboxTest
     expect { command.call }.to matcher
   end
 
-  def test_matches_input_subset
+  def test_does_not_match_the_input
     # arrange
     command = build_command("Users::Create") do
       attributes :flag
@@ -100,10 +103,10 @@ class RSpecMatcherTest < OutboxTest
     end
 
     # act
-    matcher = emit_event(command).with(input: { flag: true })
+    matcher = emit_event(command).with(payload: { flag: true })
 
     # assert
-    expect { command.call(flag: true) }.to matcher
+    expect { command.call(flag: true) }.not_to matcher
   end
 
   def test_matcher_is_dry

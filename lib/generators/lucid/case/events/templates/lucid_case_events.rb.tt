@@ -1,7 +1,4 @@
 Lucid::Case.configure do |config|
-  # Commands record an Event on every call. Override per case with `events :enabled | :disabled`.
-  config.events.recording = :enabled
-
   # :outbox writes the Event in the Command's transaction and delivers it after the commit (at-least-once).
   # :inline has no table and delivers in-process after the commit (at-most-once); handy in tests.
   config.events.store = Rails.env.test? ? :inline : :outbox
