@@ -26,6 +26,8 @@ module Lucid
           else
             Dispatcher.deliver(subscription, event)
           end
+        rescue ::ActiveJob::DeserializationError
+          raise
         rescue StandardError => error
           return retry_job(wait: ((executions**4) + 2).seconds) if executions < Lucid::Case.configuration.events.delivery_attempts
 

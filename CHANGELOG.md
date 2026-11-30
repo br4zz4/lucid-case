@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.1
+
+The payload of a delivered Event is deserialized inside `around_delivery`.
+
+- `Event#payload` of a row read from the outbox is deserialized on its first read instead of when the row is loaded. Records in the payload (GlobalIDs) are located inside `around_delivery`, so an app with one schema per tenant finds them in the tenant restored there. Before, `DeliveryJob` located them outside it and dropped the event when the record lived in a tenant schema. The relay with the `:active_job` transport no longer touches the payload at all.
+
+Upgrading from 2.0.0: bump the tag.
+
 ## 2.0.0
 
 Events are recorded on demand, with the payload the subscribers ask for.

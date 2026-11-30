@@ -26,7 +26,10 @@ module Lucid
         # Runs one Delivery inside +around_delivery+.
         def deliver(subscription, event)
           handler = subscription.handler
-          invoke = -> { handler.is_a?(Class) ? handler.call(event: event) : handler.call(event) }
+          invoke = lambda do
+            event.payload if subscription.requested.any?
+            handler.is_a?(Class) ? handler.call(event: event) : handler.call(event)
+          end
           around = Lucid::Case.configuration.events.around_delivery
           around ? around.call(event.context, &invoke) : invoke.call
         end
