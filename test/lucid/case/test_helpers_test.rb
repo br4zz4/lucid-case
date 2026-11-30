@@ -37,6 +37,7 @@ class TestHelpersTest < OutboxTest
   def test_capture_events_returns_case_event_on_success
     # arrange
     command = approve_command
+    spy(command, attributes: [:enrollment])
     order = Order.create!(status: "pending")
 
     # act
@@ -47,7 +48,7 @@ class TestHelpersTest < OutboxTest
     assert_kind_of Lucid::Case::Event, captured.first
     assert_equal "enrollment.approve", captured.first.name
     assert_equal :ok, captured.first.type
-    assert_equal order, captured.first.content[:enrollment]
+    assert_equal order, captured.first.payload[:enrollment]
   end
 
   def test_capture_events_returns_case_event_on_failure
@@ -66,6 +67,7 @@ class TestHelpersTest < OutboxTest
   def test_capture_events_includes_custom_events_in_recording_order
     # arrange
     command = emitting_command
+    spy(:credit_limit_reached, attributes: [:customer_id])
 
     # act
     captured = capture_events { command.call }
@@ -73,7 +75,7 @@ class TestHelpersTest < OutboxTest
     # assert
     custom = captured.find { |event| event.kind == :custom }
     assert_equal ["credit_limit_reached", "payment.charge"], captured.map(&:name).sort
-    assert_equal({ customer_id: 9 }, custom.content)
+    assert_equal({ customer_id: 9 }, custom.payload)
   end
 
   def test_capture_events_includes_step_events_without_subscribers
@@ -88,9 +90,8 @@ class TestHelpersTest < OutboxTest
     assert_includes captured.map(&:kind), :case
   end
 
-  def test_capture_events_works_with_recording_disabled
+  def test_capture_events_records_with_an_empty_payload_when_nobody_subscribes
     # arrange
-    with_events(store: :outbox, recording: :disabled)
     command = approve_command
 
     # act
@@ -98,20 +99,32 @@ class TestHelpersTest < OutboxTest
 
     # assert
     assert_equal ["enrollment.approve"], captured.map(&:name)
+    assert_equal({}, captured.first.payload)
   end
 
-  def test_capture_events_respects_command_with_events_disabled
+  def test_capture_events_payload_holds_only_what_subscribers_ask_for
     # arrange
-    command = build_command("Enrollment::Approve") do
-      events :disabled
-      act { success }
+    command = build_command("Payment::Charge") do
+      act { success(amount: 10, card: "4111") }
     end
+    spy(command, attributes: [:amount])
 
     # act
     captured = capture_events { command.call }
 
     # assert
-    assert_empty captured
+    assert_equal({ amount: 10 }, captured.first.payload)
+  end
+
+  def test_nothing_is_recorded_outside_a_capture_when_nobody_subscribes
+    # arrange
+    command = approve_command
+
+    # act
+    command.call(enrollment: Order.create!(status: "pending"))
+
+    # assert
+    assert_equal 0, record_class.count
   end
 
   def test_capture_events_is_dry_with_outbox_store
@@ -212,6 +225,7 @@ class TestHelpersTest < OutboxTest
   def test_capture_is_closed_when_the_block_raises
     # arrange
     command = approve_command
+    spy(command)
     order = Order.create!(status: "pending")
 
     # act
@@ -236,13 +250,14 @@ class TestHelpersTest < OutboxTest
     assert_equal "enrollment.approve", event.name
   end
 
-  def test_assert_event_matches_type_and_content_subset
+  def test_assert_event_matches_type_and_payload_subset
     # arrange
     command = charge_command(result: :failure)
+    spy(command, on: :card_declined, attributes: [:payment])
     payment = Order.create!(status: "pending")
 
     # act
-    event = assert_event(command, type: :card_declined, content: { payment: payment }) do
+    event = assert_event(command, type: :card_declined, payload: { payment: payment }) do
       command.call(payment: payment)
     end
 
@@ -250,7 +265,7 @@ class TestHelpersTest < OutboxTest
     assert_equal :card_declined, event.type
   end
 
-  def test_assert_event_matches_input_subset
+  def test_assert_event_never_sees_the_input
     # arrange
     command = build_command("Users::Create") do
       attributes :params, :flag
@@ -258,10 +273,12 @@ class TestHelpersTest < OutboxTest
     end
 
     # act
-    event = assert_event(command, input: { flag: true }) { command.call(params: { a: 1 }, flag: true) }
+    event = assert_event(command) { command.call(params: { a: 1 }, flag: true) }
 
     # assert
-    assert_equal true, event.input[:flag]
+    assert_equal({}, event.payload)
+    refute_respond_to event, :input
+    refute_respond_to event, :content
   end
 
   def test_assert_event_fails_when_type_differs_and_lists_captured_events
@@ -289,24 +306,26 @@ class TestHelpersTest < OutboxTest
     assert_kind_of Minitest::Assertion, error
   end
 
-  def test_assert_event_fails_when_content_differs
+  def test_assert_event_fails_when_payload_differs
     # arrange
     command = charge_command
+    spy(command, attributes: [:payment])
     payment = Order.create!(status: "pending")
     other = Order.create!(status: "other")
 
     # act
     assert_raises(Minitest::Assertion) do
-      assert_event(command, content: { payment: other }) { command.call(payment: payment) }
+      assert_event(command, payload: { payment: other }) { command.call(payment: payment) }
     end
   end
 
   def test_assert_event_matches_custom_event_by_symbol_and_string
     # arrange
     command = emitting_command
+    spy(:credit_limit_reached, attributes: [:customer_id])
 
     # act
-    by_symbol = assert_event(:credit_limit_reached, content: { customer_id: 9 }) { command.call }
+    by_symbol = assert_event(:credit_limit_reached, payload: { customer_id: 9 }) { command.call }
     by_string = assert_event("credit_limit_reached") { command.call }
 
     # assert
@@ -325,15 +344,12 @@ class TestHelpersTest < OutboxTest
     assert_equal :step, event.kind
   end
 
-  def test_assert_event_fails_for_command_with_events_disabled
+  def test_assert_event_fails_for_a_command_that_did_not_run
     # arrange
-    command = build_command("Enrollment::Approve") do
-      events :disabled
-      act { success }
-    end
+    command = build_command("Enrollment::Approve") { act { success } }
 
     # act
-    assert_raises(Minitest::Assertion) { assert_event(command) { command.call } }
+    assert_raises(Minitest::Assertion) { assert_event(command) { } }
   end
 
   def test_assert_no_event_passes_when_nothing_matches

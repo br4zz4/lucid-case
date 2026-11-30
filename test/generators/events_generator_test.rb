@@ -133,7 +133,7 @@ class EventsGeneratorTest < Rails::Generators::TestCase
     # assert
     assert_file "config/initializers/lucid_case_events.rb" do |content|
       assert_match(/Lucid::Case\.configure/, content)
-      assert_match(/^\s*config\.events\.recording = :enabled/, content)
+      refute_match(/recording/, content)
       assert_match(/^\s*config\.events\.store = Rails\.env\.test\? \? :inline : :outbox/, content)
     end
   end

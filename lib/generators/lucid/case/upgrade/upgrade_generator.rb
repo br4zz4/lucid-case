@@ -23,7 +23,7 @@ module Lucid
           [next_number.to_i, existing + 1].max.to_s
         end
 
-        def create_migration
+        def create_upgrade_migration
           migration_template "upgrade_lucid_case_events.rb.tt", "db/migrate/upgrade_lucid_case_events.rb"
         end
 

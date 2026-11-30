@@ -55,7 +55,10 @@ class EventsObserversTest < EventsTest
     assert_equal result.content, call.result.content
     assert_equal "enrollment.approve", call.event.name
     assert_equal :case, call.event.kind
-    assert_kind_of Lucid::Case::Event, call.event
+    assert_kind_of Lucid::Case::Events::ObservedEvent, call.event
+    assert_equal({ enrollment: order }, call.event.input)
+    assert_equal({ enrollment: order }, call.event.content)
+    assert_empty Lucid::Case::Events::Registry.matching(kind: :case, name: "enrollment.approve", step: nil, type: :ok, success: true)
     assert_kind_of command, call.command
     assert_equal order, call.command.enrollment
     assert_same order, call.result.content[:enrollment]
@@ -184,20 +187,40 @@ class EventsObserversTest < EventsTest
     assert_equal [:timeout], collector.calls.map { |call| call.result.type }
   end
 
-  def test_notifies_with_recording_disabled
+  def test_notifies_without_any_subscriber_and_records_nothing
     # arrange
-    with_events(recording: :disabled)
     collector = observe
     command = approve_command
-    spy(command)
+    order = Order.create!(status: "a")
 
     # act
-    command.call(enrollment: Order.create!(status: "a"))
+    command.call(enrollment: order)
 
     # assert
     assert_equal 1, collector.calls.size
     assert_equal "enrollment.approve", collector.calls.first.event.name
+    assert_equal({ enrollment: order }, collector.calls.first.event.input)
     assert_empty events
+    assert_equal 0, Lucid::Case::Events::Record.count
+  end
+
+  def test_observed_event_carries_input_and_content_while_the_stored_event_carries_only_the_payload
+    # arrange
+    collector = observe
+    command = build_command("Users::Create") do
+      attributes :name, :secret
+      act { success(user: User.create!(name: name), token: "t") }
+    end
+    spy(command, attributes: [:token])
+
+    # act
+    command.call(name: "Ana", secret: "s")
+
+    # assert
+    observed = collector.calls.first.event
+    assert_equal({ name: "Ana", secret: "s" }, observed.input)
+    assert_equal %i[user token], observed.content.keys
+    assert_equal [{ token: "t" }], events.map(&:payload)
   end
 
   def test_notifies_with_inline_store
@@ -226,53 +249,13 @@ class EventsObserversTest < EventsTest
     assert collector.calls.first.result.success?
   end
 
-  def test_notifies_with_outbox_store_and_recording_disabled
+  def test_notifies_with_outbox_store_and_no_subscriber
     # arrange
-    with_events(store: :outbox, recording: :disabled)
+    with_events(store: :outbox)
     collector = observe
 
     # act
     approve_command.call(enrollment: Order.create!(status: "a"))
-
-    # assert
-    assert_equal 1, collector.calls.size
-  end
-
-  def test_command_events_disabled_turns_observers_off
-    # arrange
-    collector = observe
-    command = approve_command { events :disabled }
-
-    # act
-    command.call(enrollment: Order.create!(status: "a"))
-
-    # assert
-    assert_empty collector.calls
-  end
-
-  def test_command_events_disabled_turns_observers_off_on_failure
-    # arrange
-    collector = observe
-    command = build_command("Payment::Charge") do
-      events :disabled
-      act { failure(:card_declined) }
-    end
-
-    # act
-    command.call
-
-    # assert
-    assert_empty collector.calls
-  end
-
-  def test_command_events_enabled_notifies_with_recording_disabled
-    # arrange
-    with_events(recording: :disabled)
-    collector = observe
-    command = approve_command { events :enabled }
-
-    # act
-    command.call(enrollment: Order.create!(status: "a"))
 
     # assert
     assert_equal 1, collector.calls.size
@@ -345,13 +328,13 @@ class EventsObserversTest < EventsTest
     custom = collector.calls.first
     assert_equal "credit_limit_reached", custom.event.name
     assert_equal({ customer_id: 9 }, custom.event.content)
+    assert_equal({}, custom.event.input)
     assert_kind_of command, custom.command
     assert_operator custom.open_transactions, :>, ActiveRecord::Base.connection.open_transactions
   end
 
-  def test_emit_notifies_with_recording_disabled
+  def test_emit_notifies_without_any_subscriber
     # arrange
-    with_events(recording: :disabled)
     collector = observe
     command = build_command("Payment::Charge") do
       act do

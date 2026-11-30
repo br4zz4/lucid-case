@@ -73,7 +73,7 @@ class ActTest < EventsTest
   def test_act_in_command_records_case_event
     # arrange
     klass = build_command("Users::Create") { act { success(id: 1) } }
-    spy(klass)
+    spy(klass, attributes: [:id])
 
     # act
     klass.call
@@ -81,7 +81,7 @@ class ActTest < EventsTest
     # assert
     assert_equal [:case], events.map(&:kind)
     assert_equal :ok, events.first.type
-    assert_equal({ id: 1 }, events.first.content)
+    assert_equal({ id: 1 }, events.first.payload)
   end
 
   def test_act_in_query_returns_success

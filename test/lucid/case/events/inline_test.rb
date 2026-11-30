@@ -14,6 +14,7 @@ class EventsInlineTest < EventsTest
     received = []
     build_subscriber("Billing::OnApproved") do
       subscribe target
+      attributes :enrollment
       act do
         received << event
         success
@@ -28,7 +29,7 @@ class EventsInlineTest < EventsTest
     event = received.first
     assert_equal 1, received.size
     assert_kind_of Lucid::Case::Event, event
-    assert_equal order, event.content[:enrollment]
+    assert_equal order, event.payload[:enrollment]
     assert_equal "enrollment.approve", event.name
     assert_equal :ok, event.type
   end
@@ -247,14 +248,14 @@ class EventsInlineTest < EventsTest
   def test_payload_symbol_keys_are_preserved
     # arrange
     target = build_command("Payment::Charge") { act { success(amount: { cents: 100 }, tags: %i[a b]) } }
-    spy(target)
+    spy(target, attributes: %i[amount tags])
 
     # act
     target.call
 
     # assert
-    assert_equal({ cents: 100 }, events.first.content[:amount])
-    assert_equal %i[a b], events.first.content[:tags]
+    assert_equal({ cents: 100 }, events.first.payload[:amount])
+    assert_equal %i[a b], events.first.payload[:tags]
   end
 
   def test_outer_rollback_runs_no_subscriber_class

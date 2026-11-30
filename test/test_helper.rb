@@ -96,9 +96,8 @@ class EventsTest < Minitest::Test
     Thread.current[:lucid_test_tenant] = nil
   end
 
-  def with_events(store: :inline, recording: :enabled)
+  def with_events(store: :inline)
     Lucid::Case.configuration.events.store = store
-    Lucid::Case.configuration.events.recording = recording
   end
 
   def spy(target, as: :spy, **options)

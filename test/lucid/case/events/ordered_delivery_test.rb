@@ -103,8 +103,9 @@ class EventsOrderedDeliveryTest < OutboxTest
     received = []
     build_subscriber("Ledger::OnPost") do
       subscribe target, ordered: true
+      attributes :entry
       act do
-        received << event.content[:entry]
+        received << event.payload[:entry]
         success
       end
     end
@@ -122,7 +123,7 @@ class EventsOrderedDeliveryTest < OutboxTest
     # arrange
     target = build_post
     received = []
-    Lucid::Case.subscribe(target, as: :ledger, ordered: true) { |event| received << event.content[:entry] }
+    Lucid::Case.subscribe(target, as: :ledger, ordered: true, attributes: [:entry]) { |event| received << event.payload[:entry] }
     rows = (1..3).map { |entry| post(target, entry) }
 
     # act
@@ -152,8 +153,8 @@ class EventsOrderedDeliveryTest < OutboxTest
     target = build_post
     received = []
     failed = false
-    Lucid::Case.subscribe(target, as: :ledger, ordered: true) do |event|
-      entry = event.content[:entry]
+    Lucid::Case.subscribe(target, as: :ledger, ordered: true, attributes: [:entry]) do |event|
+      entry = event.payload[:entry]
       if entry == 2 && !failed
         failed = true
         raise ArgumentError, "flaky"
@@ -177,8 +178,8 @@ class EventsOrderedDeliveryTest < OutboxTest
     target = build_post
     received = []
     failed = false
-    Lucid::Case.subscribe(target, as: :ledger, ordered: true) do |event|
-      entry = event.content[:entry]
+    Lucid::Case.subscribe(target, as: :ledger, ordered: true, attributes: [:entry]) do |event|
+      entry = event.payload[:entry]
       if entry == 2 && !failed
         failed = true
         raise ArgumentError, "flaky"
@@ -200,8 +201,8 @@ class EventsOrderedDeliveryTest < OutboxTest
     # arrange
     target = build_post
     calls = Hash.new(0)
-    Lucid::Case.subscribe(target, as: :ledger, ordered: true) do |event|
-      entry = event.content[:entry]
+    Lucid::Case.subscribe(target, as: :ledger, ordered: true, attributes: [:entry]) do |event|
+      entry = event.payload[:entry]
       calls[entry] += 1
       raise ArgumentError, "flaky" if entry == 2 && calls[entry] < 3
     end
@@ -218,8 +219,8 @@ class EventsOrderedDeliveryTest < OutboxTest
     # arrange
     target = build_post
     calls = 0
-    Lucid::Case.subscribe(target, as: :ledger, ordered: true) do |event|
-      if event.content[:entry] == 2
+    Lucid::Case.subscribe(target, as: :ledger, ordered: true, attributes: [:entry]) do |event|
+      if event.payload[:entry] == 2
         calls += 1
         raise ArgumentError, "broken"
       end
@@ -334,7 +335,7 @@ class EventsOrderedDeliveryTest < OutboxTest
     target = build_post
     other = build_post("Ledger::Reverse")
     received = []
-    Lucid::Case.subscribe(target, as: :ledger, ordered: true) { |event| received << event.content[:entry] }
+    Lucid::Case.subscribe(target, as: :ledger, ordered: true, attributes: [:entry]) { |event| received << event.payload[:entry] }
     first = post(target, 1)
     post(other, 99)
     second = post(target, 2)
@@ -369,11 +370,11 @@ class EventsOrderedDeliveryTest < OutboxTest
     target = build_post
     first_received = []
     second_received = []
-    Lucid::Case.subscribe(target, as: :first, ordered: true) { |event| first_received << event.content[:entry] }
-    Lucid::Case.subscribe(target, as: :second, ordered: true) do |event|
-      raise ArgumentError, "stuck" if event.content[:entry] == 2
+    Lucid::Case.subscribe(target, as: :first, ordered: true, attributes: [:entry]) { |event| first_received << event.payload[:entry] }
+    Lucid::Case.subscribe(target, as: :second, ordered: true, attributes: [:entry]) do |event|
+      raise ArgumentError, "stuck" if event.payload[:entry] == 2
 
-      second_received << event.content[:entry]
+      second_received << event.payload[:entry]
     end
     rows = (1..3).map { |entry| post(target, entry) }
 
@@ -392,7 +393,7 @@ class EventsOrderedDeliveryTest < OutboxTest
     # arrange
     target = build_post
     received = []
-    Lucid::Case.subscribe(target, as: :ledger, ordered: true) { |event| received << event.content[:entry] }
+    Lucid::Case.subscribe(target, as: :ledger, ordered: true, attributes: [:entry]) { |event| received << event.payload[:entry] }
     rows = (1..3).map { |entry| post(target, entry) }
     rows[1].destroy
 
@@ -408,7 +409,7 @@ class EventsOrderedDeliveryTest < OutboxTest
     # arrange
     target = build_post
     received = []
-    Lucid::Case.subscribe(target, as: :ledger, ordered: true) { |event| received << event.content[:entry] }
+    Lucid::Case.subscribe(target, as: :ledger, ordered: true, attributes: [:entry]) { |event| received << event.payload[:entry] }
     rows = (1..3).map { |entry| post(target, entry) }
     id = subscriber_id("ledger")
     job.perform_now(id)

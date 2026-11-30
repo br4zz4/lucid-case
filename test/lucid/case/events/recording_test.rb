@@ -9,61 +9,31 @@ class EventsRecordingTest < EventsTest
     end
   end
 
-  def test_default_recording_is_disabled
-    # assert
-    assert_equal :disabled, Lucid::Case::Events::Configuration.new.recording
-  end
-
-  def test_disabled_global_records_nothing
+  def test_command_without_subscriber_records_nothing
     # arrange
-    with_events(recording: :disabled)
     command = approve_command
-    spy(command)
+    recorded = nil
+
+    # act
+    command.call(enrollment: Order.create!(status: "a"))
+    recorded = Lucid::Case::Events::Record.count
+
+    # assert
+    assert_equal 0, recorded
+    assert_empty events
+  end
+
+  def test_subscriber_of_other_command_does_not_record
+    # arrange
+    command = approve_command
+    other = build_command("Enrollment::Reject") { act { success } }
+    spy(other)
 
     # act
     command.call(enrollment: Order.create!(status: "a"))
 
     # assert
     assert_empty events
-  end
-
-  def test_command_events_enabled_overrides_disabled_global
-    # arrange
-    with_events(recording: :disabled)
-    command = approve_command { events :enabled }
-    spy(command)
-
-    # act
-    command.call(enrollment: Order.create!(status: "a"))
-
-    # assert
-    assert_equal 1, events.size
-    assert command.events_recording?
-  end
-
-  def test_command_events_disabled_overrides_enabled_global
-    # arrange
-    command = approve_command { events :disabled }
-    spy(command)
-
-    # act
-    command.call(enrollment: Order.create!(status: "a"))
-
-    # assert
-    assert_empty events
-    refute command.events_recording?
-  end
-
-  def test_events_macro_rejects_invalid_value
-    # act / assert
-    assert_raises(ArgumentError) { approve_command { events :sometimes } }
-  end
-
-  def test_events_macro_in_query_raises
-    # act / assert
-    assert_raises(Error::SideEffectInQuery) do
-      build_case("Dashboard::Evolution", parent: Lucid::Case::Query) { events :enabled }
-    end
   end
 
   def test_case_event_on_success
@@ -101,10 +71,10 @@ class EventsRecordingTest < EventsTest
     assert_kind_of Time, event.occurred_at
   end
 
-  def test_event_content_and_input_reload_records
+  def test_event_payload_reloads_records
     # arrange
     command = approve_command
-    spy(command)
+    spy(command, attributes: [:enrollment])
     order = Order.create!(status: "pending")
 
     # act
@@ -112,26 +82,37 @@ class EventsRecordingTest < EventsTest
 
     # assert
     event = events.first
-    assert_equal order, event.content[:enrollment]
-    refute_same order, event.content[:enrollment]
-    assert_equal order, event.input[:enrollment]
+    assert_equal order, event.payload[:enrollment]
+    refute_same order, event.payload[:enrollment]
   end
 
-  def test_input_is_filtered
+  def test_input_never_goes_in_payload
     # arrange
-    Lucid::Case.configuration.filter_parameters = [:password]
     command = build_command("Users::Create") do
       attributes :params
-      act { success }
+      act { success(email: params[:email]) }
     end
-    spy(command)
+    spy(command, attributes: [:email])
 
     # act
     command.call(params: { email: "a@x.com", password: "123456" })
 
     # assert
-    assert_equal "[FILTERED]", events.first.input[:params][:password]
-    assert_equal "a@x.com", events.first.input[:params][:email]
+    assert_equal({ email: "a@x.com" }, events.first.payload)
+  end
+
+  def test_payload_has_only_the_requested_keys
+    # arrange
+    command = build_command("Users::Create") do
+      act { success(email: "a@x.com", note: "private") }
+    end
+    spy(command, attributes: [:email])
+
+    # act
+    command.call
+
+    # assert
+    assert_equal({ email: "a@x.com" }, events.first.payload)
   end
 
   def test_event_is_delivered_only_after_outer_commit
@@ -173,7 +154,7 @@ class EventsRecordingTest < EventsTest
     command = build_command("Payment::Charge") do
       act { failure(:card_declined, reason: "limit") }
     end
-    spy(command, on: :any)
+    spy(command, on: :any, attributes: [:reason])
 
     # act
     command.call
@@ -183,7 +164,7 @@ class EventsRecordingTest < EventsTest
     assert_equal 1, events.size
     assert_equal :card_declined, event.type
     refute event.success?
-    assert_equal "limit", event.content[:reason]
+    assert_equal "limit", event.payload[:reason]
   end
 
   def test_failure_event_survives_case_rollback
@@ -297,23 +278,6 @@ class EventsRecordingTest < EventsTest
     assert_empty events
   end
 
-  def test_event_payload_replaces_content_and_input
-    # arrange
-    command = build_command("Users::Create") do
-      attributes :params
-      event_payload { |result| { user_id: result[:user].id } }
-      act { success(user: User.create!(name: "Ana")) }
-    end
-    spy(command)
-
-    # act
-    command.call(params: { password: "x" })
-
-    # assert
-    assert_equal({ user_id: User.first.id }, events.first.content)
-    assert_equal({}, events.first.input)
-  end
-
   def test_unserializable_content_raises_and_rolls_back
     # arrange
     command = build_command("Payment::Charge") do
@@ -322,7 +286,7 @@ class EventsRecordingTest < EventsTest
         success(callback: -> {})
       end
     end
-    spy(command)
+    spy(command, attributes: [:callback])
 
     # act / assert
     assert_raises(Error::UnserializableEvent) { command.call }
@@ -335,7 +299,7 @@ class EventsRecordingTest < EventsTest
     command = build_command("Payment::Charge") do
       act { success(user: User.new(name: "Ana")) }
     end
-    spy(command)
+    spy(command, attributes: [:user])
 
     # act / assert
     assert_raises(Error::UnserializableEvent) { command.call }
@@ -351,7 +315,7 @@ class EventsRecordingTest < EventsTest
         success(callback: -> {})
       end
     end
-    spy(command)
+    spy(command, attributes: [:callback])
 
     # act / assert
     assert_raises(Error::UnserializableEvent) { command.call }
@@ -359,19 +323,18 @@ class EventsRecordingTest < EventsTest
     assert_empty events
   end
 
-  def test_event_payload_avoids_unserializable_content
+  def test_unserializable_content_not_requested_is_not_recorded
     # arrange
     command = build_command("Payment::Charge") do
-      event_payload { |_result| { ok: true } }
-      act { success(callback: -> {}) }
+      act { success(callback: -> {}, ok: true) }
     end
-    spy(command)
+    spy(command, attributes: [:ok])
 
     # act
     command.call
 
     # assert
-    assert_equal({ ok: true }, events.first.content)
+    assert_equal({ ok: true }, events.first.payload)
   end
 
   def test_custom_event_emitted_before_case_event
@@ -382,7 +345,7 @@ class EventsRecordingTest < EventsTest
         success
       end
     end
-    spy(:credit_limit_reached, as: :custom_spy)
+    spy(:credit_limit_reached, as: :custom_spy, attributes: [:customer_id])
     spy(command, as: :case_spy)
     order = []
     Lucid::Case.subscribe(:credit_limit_reached, as: :order_custom) { |_e| order << :custom }
@@ -395,8 +358,7 @@ class EventsRecordingTest < EventsTest
     custom = events.find { |event| event.kind == :custom }
     assert_equal 2, events.size
     assert_equal "credit_limit_reached", custom.name
-    assert_equal({ customer_id: 9 }, custom.content)
-    assert_equal({}, custom.input)
+    assert_equal({ customer_id: 9 }, custom.payload)
     assert_nil custom.type
     assert_equal "Payment::Charge", custom.source
     assert_equal %i[custom case], order
@@ -419,22 +381,53 @@ class EventsRecordingTest < EventsTest
     assert_equal "credit_limit_reached", events.first.name
   end
 
-  def test_emit_is_noop_when_recording_is_off
+  def test_emit_without_subscriber_records_nothing
     # arrange
-    with_events(recording: :disabled)
     command = build_command("Payment::Charge") do
       act do
-        emit(:credit_limit_reached)
+        emit(:credit_limit_reached, customer_id: 9)
         success
       end
     end
-    spy(:credit_limit_reached)
 
     # act
     result = command.call
 
     # assert
     assert result.success?
+    assert_equal 0, Lucid::Case::Events::Record.count
+    assert_empty events
+  end
+
+  def test_emit_payload_has_only_the_requested_keys
+    # arrange
+    command = build_command("Payment::Charge") do
+      act do
+        emit(:limit_reached, customer_id: 1, secret_note: "x")
+        success
+      end
+    end
+    spy(:limit_reached, attributes: [:customer_id])
+
+    # act
+    command.call
+
+    # assert
+    assert_equal({ customer_id: 1 }, events.first.payload)
+  end
+
+  def test_emit_without_requested_key_raises
+    # arrange
+    command = build_command("Payment::Charge") do
+      act do
+        emit(:limit_reached, other: 1)
+        success
+      end
+    end
+    spy(:limit_reached, attributes: [:customer_id])
+
+    # act / assert
+    assert_raises(Error::MissingEventPayload) { command.call }
     assert_empty events
   end
 

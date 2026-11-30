@@ -24,14 +24,14 @@ class EventsConfigurationTest < Minitest::Test
 
     # act
     values = [
-      events.recording, events.store, events.transport, events.queue, events.delivery_attempts,
+      events.store, events.transport, events.queue, events.delivery_attempts,
       events.table_name, events.deliveries_table_name, events.cursors_table_name,
       events.retention, events.purge, events.claim_timeout, events.deduplication
     ]
 
     # assert
     assert_equal [
-      :disabled, :outbox, :active_job, :default, 5,
+      :outbox, :active_job, :default, 5,
       "lucid_case_events", "lucid_case_deliveries", "lucid_case_cursors",
       7.days, :enabled, 5.minutes, :disabled
     ], values
@@ -48,7 +48,6 @@ class EventsConfigurationTest < Minitest::Test
     around = ->(ctx, &block) { block.call }
 
     # act
-    events.recording = :enabled
     events.store = :inline
     events.transport = transport
     events.queue = :events
@@ -64,7 +63,6 @@ class EventsConfigurationTest < Minitest::Test
     events.around_delivery = around
 
     # assert
-    assert_equal :enabled, events.recording
     assert_equal :inline, events.store
     assert_same transport, events.transport
     assert_equal :events, events.queue
@@ -80,16 +78,13 @@ class EventsConfigurationTest < Minitest::Test
     assert_same around, events.around_delivery
   end
 
-  def test_invalid_recording_raises
+  def test_recording_option_no_longer_exists
     # arrange
     events = Lucid::Case.configuration.events
 
-    # act
-    error = assert_raises(ArgumentError) { events.recording = :maybe }
-
     # assert
-    assert_includes error.message, "recording"
-    assert_equal :disabled, events.recording
+    refute_respond_to events, :recording
+    refute_respond_to events, :recording=
   end
 
   def test_invalid_purge_raises
@@ -127,13 +122,11 @@ class EventsConfigurationTest < Minitest::Test
     events = Lucid::Case.configuration.events
 
     # act
-    events.recording = :enabled
     events.purge = :disabled
     events.deduplication = :enabled
     events.store = :outbox
 
     # assert
-    assert_equal :enabled, events.recording
     assert_equal :disabled, events.purge
     assert_equal :enabled, events.deduplication
     assert_equal :outbox, events.store
@@ -141,10 +134,10 @@ class EventsConfigurationTest < Minitest::Test
 
   def test_configure_yields_events
     # act
-    Lucid::Case.configure { |config| config.events.recording = :enabled }
+    Lucid::Case.configure { |config| config.events.queue = :other }
 
     # assert
-    assert_equal :enabled, Lucid::Case.configuration.events.recording
+    assert_equal :other, Lucid::Case.configuration.events.queue
   end
 
   def test_deduplication_with_inline_store_raises_through_configure
@@ -241,7 +234,6 @@ class EventsConfigurationTest < Minitest::Test
   def test_reset_configuration_restores_events_defaults
     # arrange
     Lucid::Case.configure do |config|
-      config.events.recording = :enabled
       config.events.queue = :other
     end
 
@@ -249,7 +241,6 @@ class EventsConfigurationTest < Minitest::Test
     Lucid::Case.reset_configuration!
 
     # assert
-    assert_equal :disabled, Lucid::Case.configuration.events.recording
     assert_equal :default, Lucid::Case.configuration.events.queue
   end
 end

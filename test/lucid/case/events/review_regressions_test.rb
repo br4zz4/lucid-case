@@ -91,17 +91,17 @@ class EventsReviewRegressionsTest < OutboxTest
     refute_match(/has no subscriber/, log.string)
   end
 
-  def test_filter_parameters_hides_password_in_outbox_and_event
+  def test_input_with_password_never_reaches_the_outbox_or_the_event
     # arrange
     hold_events
     Lucid::Case.configuration.filter_parameters = [:password]
     command = build_command("Account::Register") do
       logging :disabled
       attributes :params
-      act { success }
+      act { success(email: params[:email]) }
     end
     received = []
-    Lucid::Case.subscribe(command, as: :listener) { |event| received << event }
+    Lucid::Case.subscribe(command, as: :listener, attributes: [:email]) { |event| received << event }
     params = ActionController::Parameters.new(email: "a@x.com", password: "123").permit!
 
     # act
@@ -112,7 +112,7 @@ class EventsReviewRegressionsTest < OutboxTest
     # assert
     refute_includes JSON.generate(row.payload), "123"
     assert_includes JSON.generate(row.payload), "a@x.com"
-    assert_equal "[FILTERED]", received.sole.input.as_json["params"]["password"]
+    assert_equal({ email: "a@x.com" }, received.sole.payload)
   end
 
   def destroying_command
@@ -131,7 +131,7 @@ class EventsReviewRegressionsTest < OutboxTest
     # arrange
     with_events(store: :inline)
     command = destroying_command
-    spy(command)
+    spy(command, attributes: [:user])
     user = User.create!(name: "Ada")
 
     # act
@@ -146,6 +146,7 @@ class EventsReviewRegressionsTest < OutboxTest
     # arrange
     hold_events
     command = destroying_command
+    Lucid::Case.subscribe(command, as: :listener, attributes: [:user]) { |_event| nil }
     user = User.create!(name: "Ada")
 
     # act
@@ -161,7 +162,7 @@ class EventsReviewRegressionsTest < OutboxTest
     enable_logging
     hold_events
     target = approve_command
-    Lucid::Case.subscribe(target, as: :listener) { |_event| nil }
+    Lucid::Case.subscribe(target, as: :listener, attributes: [:enrollment]) { |_event| nil }
     order = Order.create!(status: "pending")
     target.call(enrollment: order)
     row = record_class.order(:id).last
@@ -180,7 +181,7 @@ class EventsReviewRegressionsTest < OutboxTest
     # arrange
     user = User.create!(name: "Zelda-unique")
     event = Lucid::Case::Event.new(id: "e1", kind: :custom, name: "x", source: nil, occurred_at: Time.utc(2026, 1, 1),
-                                   input: { user: user }, content: { user: user, list: [user] })
+                                   payload: { user: user, list: [user] })
 
     # act
     json = JSON.generate(event.to_h)
@@ -194,28 +195,26 @@ class EventsReviewRegressionsTest < OutboxTest
     # arrange
     user = User.create!(name: "Zelda-unique")
     event = Lucid::Case::Event.new(id: "e1", kind: :custom, name: "x", source: nil, occurred_at: Time.utc(2026, 1, 1),
-                                   input: { user: user }, content: { user: user })
+                                   payload: { user: user })
 
     # act
     rebuilt = Lucid::Case::Event.from_h(JSON.parse(JSON.generate(event.to_h)))
 
     # assert
-    assert_equal user, rebuilt.content[:user]
-    assert_equal user, rebuilt.input[:user]
+    assert_equal user, rebuilt.payload[:user]
     assert_equal "e1", rebuilt.id
   end
 
   def test_event_round_trip_keeps_plain_hashes
     # arrange
     event = Lucid::Case::Event.new(id: "e1", kind: :custom, name: "x", source: nil, occurred_at: Time.utc(2026, 1, 1),
-                                   input: { a: 1 }, content: { b: [1, "two"] })
+                                   payload: { b: [1, "two"] })
 
     # act
     rebuilt = Lucid::Case::Event.from_h(JSON.parse(JSON.generate(event.to_h)))
 
     # assert
-    assert_equal({ a: 1 }, rebuilt.input)
-    assert_equal({ b: [1, "two"] }, rebuilt.content)
+    assert_equal({ b: [1, "two"] }, rebuilt.payload)
   end
 
   def test_ordered_job_skips_unmatched_rows_without_deserializing_them
@@ -224,7 +223,8 @@ class EventsReviewRegressionsTest < OutboxTest
     target = build_post
     other = build_post("Other::Thing")
     received = []
-    Lucid::Case.subscribe(target, as: :ledger, ordered: true) { |event| received << event.content[:entry] }
+    Lucid::Case.subscribe(target, as: :ledger, ordered: true, attributes: [:entry]) { |event| received << event.payload[:entry] }
+    Lucid::Case.subscribe(other, as: :other_listener, attributes: [:entry]) { |_event| nil }
     doomed = Order.create!(status: "x")
     other.call(entry: doomed)
     doomed.destroy
@@ -248,6 +248,7 @@ class EventsReviewRegressionsTest < OutboxTest
     target = build_post
     other = build_post("Other::Thing")
     Lucid::Case.subscribe(target, as: :ledger, ordered: true) { |_event| nil }
+    Lucid::Case.subscribe(other, as: :other_listener) { |_event| nil }
     other.call(entry: 1)
     target.call(entry: 2)
     unmatched = record_class.find_by(name: "other.thing")

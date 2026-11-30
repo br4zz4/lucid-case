@@ -5,10 +5,17 @@ class EventsRelayTest < OutboxTest
     Lucid::Case::Events::Relay
   end
 
+  def recorded_approve(logging: :disabled)
+    command = approve_command(logging: logging)
+    @spies = (@spies || 0) + 1
+    spy(command, as: :"recorder_#{@spies}", attributes: [:enrollment])
+    command
+  end
+
   def test_commit_relays_in_process_and_marks_delivered
     # arrange
     transport = collect_events
-    command = approve_command
+    command = recorded_approve
     order = Order.create!(status: "a")
 
     # act
@@ -18,13 +25,13 @@ class EventsRelayTest < OutboxTest
     row = record_class.sole
     assert_equal [row.uuid], transport.published.map(&:id)
     refute_nil row.delivered_at
-    assert_equal order, transport.published.first.content[:enrollment]
+    assert_equal order, transport.published.first.payload[:enrollment]
   end
 
   def test_publish_happens_only_after_the_outer_commit
     # arrange
     transport = collect_events
-    command = approve_command
+    command = recorded_approve
     order = Order.create!(status: "a")
     seen = nil
 
@@ -42,7 +49,7 @@ class EventsRelayTest < OutboxTest
   def test_outer_rollback_publishes_nothing
     # arrange
     transport = collect_events
-    command = approve_command
+    command = recorded_approve
     order = Order.create!(status: "a")
 
     # act
@@ -114,7 +121,21 @@ class EventsRelayTest < OutboxTest
     assert_empty delivery_arguments
   end
 
-  def test_no_subscribers_enqueues_nothing_but_marks_delivered
+  def test_row_without_matching_subscriber_is_marked_delivered_without_jobs
+    # arrange
+    event = Lucid::Case::Event.new(id: SecureRandom.uuid, kind: :case, name: "enrollment.approve", source: "Enrollment::Approve",
+                                   type: :ok, occurred_at: Time.current)
+    record_class.insert_event!(event)
+
+    # act
+    relay.relay([event.id])
+
+    # assert
+    assert_empty enqueued_jobs
+    refute_nil record_class.sole.delivered_at
+  end
+
+  def test_command_without_subscriber_leaves_no_row_to_relay
     # arrange
     target = approve_command
 
@@ -123,13 +144,13 @@ class EventsRelayTest < OutboxTest
 
     # assert
     assert_empty enqueued_jobs
-    refute_nil record_class.sole.delivered_at
+    assert_equal 0, record_class.count
   end
 
   def test_app_transport_receives_event_that_round_trips
     # arrange
     transport = collect_events
-    command = approve_command
+    command = recorded_approve
     order = Order.create!(status: "a")
     Lucid::Case.configuration.events.context = -> { { tenant: "alfa" } }
 
@@ -145,7 +166,7 @@ class EventsRelayTest < OutboxTest
   def test_relay_claims_rows_and_publishes_each_once
     # arrange
     hold_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     transport = collect_events
     uuids = record_class.pluck(:uuid)
 
@@ -161,7 +182,7 @@ class EventsRelayTest < OutboxTest
   def test_transport_failure_does_not_reach_the_caller_and_row_stays_pending
     # arrange
     transport = hold_events
-    command = approve_command
+    command = recorded_approve
 
     # act
     result = command.call(enrollment: Order.create!(status: "a"))
@@ -178,7 +199,7 @@ class EventsRelayTest < OutboxTest
   def test_relay_pending_delivers_after_transport_failure
     # arrange
     hold_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     age_pending!
     transport = collect_events
 
@@ -194,7 +215,7 @@ class EventsRelayTest < OutboxTest
   def test_relay_pending_ignores_rows_younger_than_a_minute
     # arrange
     hold_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     transport = collect_events
 
     # act
@@ -208,7 +229,7 @@ class EventsRelayTest < OutboxTest
   def test_relay_pending_skips_rows_with_an_active_claim
     # arrange
     hold_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     age_pending!
     record_class.update_all(claimed_at: Time.current, claim_token: "other-process")
     transport = collect_events
@@ -226,7 +247,7 @@ class EventsRelayTest < OutboxTest
   def test_relay_pending_takes_over_an_expired_claim
     # arrange
     hold_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     age_pending!
     record_class.update_all(claimed_at: 10.minutes.ago, claim_token: "dead-process")
     transport = collect_events
@@ -242,7 +263,7 @@ class EventsRelayTest < OutboxTest
   def test_relay_with_an_active_foreign_claim_publishes_nothing
     # arrange
     hold_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     record_class.update_all(claimed_at: Time.current, claim_token: "other-process")
     transport = collect_events
 
@@ -256,7 +277,7 @@ class EventsRelayTest < OutboxTest
   def test_relay_pending_processes_in_batches_of_500
     # arrange
     hold_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     template = record_class.sole.attributes.except("id")
     rows = Array.new(600) { |index| template.merge("uuid" => SecureRandom.uuid, "name" => "bulk.#{index}") }
     record_class.insert_all!(rows)
@@ -274,8 +295,8 @@ class EventsRelayTest < OutboxTest
   def test_relay_pending_raises_relay_failed_after_the_whole_batch
     # arrange
     transport = hold_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
-    approve_command.call(enrollment: Order.create!(status: "b"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "b"))
     age_pending!
     attempts_before = transport.attempts
 
@@ -292,7 +313,7 @@ class EventsRelayTest < OutboxTest
   def test_relay_pending_does_not_raise_when_everything_is_delivered
     # arrange
     hold_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     age_pending!
     collect_events
 
@@ -303,9 +324,9 @@ class EventsRelayTest < OutboxTest
   def test_relay_pending_purges_old_delivered_rows_but_never_pending
     # arrange
     collect_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     hold_events
-    approve_command.call(enrollment: Order.create!(status: "b"))
+    recorded_approve.call(enrollment: Order.create!(status: "b"))
     delivered = record_class.where.not(delivered_at: nil).sole
     pending = record_class.where(delivered_at: nil).sole
     delivered.update_columns(delivered_at: 8.days.ago)
@@ -323,7 +344,7 @@ class EventsRelayTest < OutboxTest
   def test_purge_keeps_rows_delivered_within_retention
     # arrange
     collect_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     record_class.update_all(delivered_at: 6.days.ago)
 
     # act
@@ -337,7 +358,7 @@ class EventsRelayTest < OutboxTest
     # arrange
     Lucid::Case.configuration.events.purge = :disabled
     collect_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     record_class.update_all(delivered_at: 30.days.ago)
 
     # act
@@ -350,10 +371,10 @@ class EventsRelayTest < OutboxTest
   def test_purge_runs_before_relay_failed_is_raised
     # arrange
     collect_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     record_class.update_all(delivered_at: 30.days.ago)
     hold_events
-    approve_command.call(enrollment: Order.create!(status: "b"))
+    recorded_approve.call(enrollment: Order.create!(status: "b"))
     age_pending!
     record_class.where.not(delivered_at: nil).update_all(delivered_at: 30.days.ago)
 
@@ -368,7 +389,7 @@ class EventsRelayTest < OutboxTest
   def test_logs_relay_failure_with_publisher_logging_enabled
     # arrange
     hold_events
-    command = approve_command(logging: :enabled)
+    command = recorded_approve(logging: :enabled)
 
     # act
     command.call(enrollment: Order.create!(status: "a"))
@@ -381,7 +402,7 @@ class EventsRelayTest < OutboxTest
   def test_relay_failure_is_silent_with_logging_disabled
     # arrange
     hold_events
-    command = approve_command(logging: :disabled)
+    command = recorded_approve(logging: :disabled)
 
     # act
     command.call(enrollment: Order.create!(status: "a"))
@@ -394,7 +415,7 @@ class EventsRelayTest < OutboxTest
   def test_relay_pending_logs_failure_with_global_logging_enabled
     # arrange
     hold_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     age_pending!
     Lucid::Case.configuration.logging = :enabled
 
@@ -409,7 +430,7 @@ class EventsRelayTest < OutboxTest
   def test_relay_pending_is_silent_with_global_logging_disabled
     # arrange
     hold_events
-    approve_command.call(enrollment: Order.create!(status: "a"))
+    recorded_approve.call(enrollment: Order.create!(status: "a"))
     age_pending!
 
     # act

@@ -14,9 +14,15 @@ class EventsLogTest < EventsTest
     end
   end
 
+  def listen(command)
+    spy(command, as: :case_listener)
+    spy(:credit_limit_reached, as: :custom_listener)
+  end
+
   def test_logs_custom_and_case_events_with_logging_enabled
     # arrange
     command = charge_command
+    listen(command)
 
     # act
     command.call
@@ -29,6 +35,7 @@ class EventsLogTest < EventsTest
   def test_logs_one_line_per_recorded_event
     # arrange
     command = charge_command
+    listen(command)
 
     # act
     command.call
@@ -89,6 +96,7 @@ class EventsLogTest < EventsTest
       transaction :disabled
       act { success(callback: -> {}) }
     end
+    spy(command, attributes: [:callback])
 
     # act
     assert_raises(Lucid::Case::Error::UnserializableEvent) { command.call }
@@ -100,6 +108,7 @@ class EventsLogTest < EventsTest
   def test_logging_disabled_writes_no_event_lines_on_success
     # arrange
     command = charge_command(logging: :disabled)
+    listen(command)
 
     # act
     command.call
@@ -132,6 +141,7 @@ class EventsLogTest < EventsTest
       transaction :disabled
       act { success(callback: -> {}) }
     end
+    spy(command, attributes: [:callback])
 
     # act
     assert_raises(Lucid::Case::Error::UnserializableEvent) { command.call }
@@ -140,9 +150,8 @@ class EventsLogTest < EventsTest
     assert_empty event_log_lines
   end
 
-  def test_no_event_lines_when_recording_is_off
+  def test_no_event_lines_without_subscribers
     # arrange
-    with_events(recording: :disabled)
     command = charge_command
 
     # act

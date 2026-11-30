@@ -12,7 +12,7 @@ class EventsStepsTest < EventsTest
   def test_subscribed_step_records_step_event
     # arrange
     target = order_place
-    spy(target, step: :reserve_stock)
+    spy(target, step: :reserve_stock, attributes: [:reserved])
 
     # act
     target.call
@@ -24,7 +24,7 @@ class EventsStepsTest < EventsTest
     assert_equal "order.place", event.name
     assert_equal :reserve_stock, event.step
     assert_equal :ok, event.type
-    assert_equal({ reserved: true }, event.content)
+    assert_equal({ reserved: true }, event.payload)
     assert_equal "Order::Place", event.source
   end
 
@@ -47,25 +47,25 @@ class EventsStepsTest < EventsTest
       step(:unused) { failure(:never) }
       step(:charge_card) { success }
     end
-    spy(target, step: :reserve_stock)
+    spy(target, step: :reserve_stock, attributes: [:skipped])
 
     # act
     target.call
 
     # assert
-    assert_equal({ skipped: true }, events.first.content)
+    assert_equal({ skipped: true }, events.first.payload)
   end
 
   def test_success_step_records_step_event
     # arrange
     target = order_place
-    spy(target, step: :charge_card, as: :step_spy)
+    spy(target, step: :charge_card, as: :step_spy, attributes: [:charged])
 
     # act
     target.call
 
     # assert
-    assert_equal({ charged: true }, events.first.content)
+    assert_equal({ charged: true }, events.first.payload)
   end
 
   def test_transactional_case_failing_later_delivers_no_step_event
@@ -142,12 +142,34 @@ class EventsStepsTest < EventsTest
     assert_equal 1, events.size
   end
 
+  def test_step_without_subscriber_records_nothing
+    # arrange
+    target = order_place
+
+    # act
+    target.call
+
+    # assert
+    assert_equal 0, Lucid::Case::Events::Record.count
+  end
+
+  def test_step_event_payload_is_the_requested_step_content
+    # arrange
+    target = order_place
+    spy(target, step: :reserve_stock, attributes: [:missing])
+
+    # act / assert
+    assert_raises(Error::MissingEventPayload) { target.call }
+    assert_empty events
+  end
+
   def test_step_subscriber_class_receives_step_event
     # arrange
     target = order_place
     received = []
     build_subscriber("Stock::OnReserved") do
       subscribe target, step: :reserve_stock
+      attributes :reserved
       act do
         received << event
         success
@@ -159,5 +181,6 @@ class EventsStepsTest < EventsTest
 
     # assert
     assert_equal [:reserve_stock], received.map(&:step)
+    assert_equal [{ reserved: true }], received.map(&:payload)
   end
 end
