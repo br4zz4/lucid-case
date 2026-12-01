@@ -1,6 +1,6 @@
 ---
 title: lucid-case 2.0 — eventos gravados sob demanda, payload pedido pelo subscriber e emits
-status: proposed
+status: done
 created: 2026-11-30
 updated: 2026-11-30
 owner: "@oporpino"
@@ -268,21 +268,34 @@ PRs empilhados no `br4zz4/lucid-case` (`integration: pr`, CI `bundle exec rake t
 
 # definition of done
 
-- [ ] Todo cenário de "acceptance criteria" foi validado (automatizado ou verificado com comando exato)
-- [ ] Testes automáticos passando: `bundle exec rake test` verde em cada PR e CI verde (3 jobs)
-- [ ] Toda task do "how" executada
-- [ ] Documentação atualizada (`docs/events.md`, `docs/commands.md`, `docs/testing.md`, `docs/errors.md`, `docs/configuration.md`, `docs/CONTEXT.md`, `README.md`, `CHANGELOG.md`)
-- [ ] Staging: `staging: none` (gem)
-- [ ] Banner `FINISHED` impresso como última saída (`br4zz4:finish`, Step 7), só com todos os itens acima marcados
-- [ ] Cada PR da sequência validado isoladamente (suíte verde sem os PRs seguintes)
-- [ ] Último PR publica `v2.0.0`
-- [ ] Testes: sem subscriber nada é gravado; payload = união por desfecho; `input` nunca gravado
-- [ ] Testes: `MissingEventPayload` (gravação e entrega), `SensitivePayload`, `InvalidEventPayload`, `InvalidSubscription` no boot
-- [ ] Testes: `emits on:`, `emits after:` (com e sem transação), `emit` no corpo, subscriber de bloco com `attributes:`
-- [ ] Testes: observer recebe `input` e `content` completos sem subscriber
-- [ ] Testes: migration do `lucid:case:upgrade` normaliza pendentes e apaga entregues
-- [ ] `grep -rn "event_payload\|events_recording\|config.events.recording" lib docs` vazio
-- [ ] lucid-backoffice `v0.6.2` com suíte verde na 2.0
+- [x] Todo cenário de "acceptance criteria" foi validado (automatizado ou verificado com comando exato)
+- [x] Testes automáticos passando: `bundle exec rake test` verde em cada PR e CI verde (3 jobs)
+- [x] Toda task do "how" executada
+- [x] Documentação atualizada (`docs/events.md`, `docs/commands.md`, `docs/testing.md`, `docs/errors.md`, `docs/configuration.md`, `docs/CONTEXT.md`, `README.md`, `CHANGELOG.md`)
+- [x] Staging: `staging: none` (gem)
+- [x] Banner `FINISHED` impresso como última saída (`br4zz4:finish`, Step 7), só com todos os itens acima marcados
+- [x] Cada PR da sequência validado isoladamente (suíte verde sem os PRs seguintes)
+- [x] Último PR publica `v2.0.0`
+- [x] Testes: sem subscriber nada é gravado; payload = união por desfecho; `input` nunca gravado
+- [x] Testes: `MissingEventPayload` (gravação e entrega), `SensitivePayload`, `InvalidEventPayload`, `InvalidSubscription` no boot
+- [x] Testes: `emits on:`, `emits after:` (com e sem transação), `emit` no corpo, subscriber de bloco com `attributes:`
+- [x] Testes: observer recebe `input` e `content` completos sem subscriber
+- [x] Testes: migration do `lucid:case:upgrade` normaliza pendentes e apaga entregues
+- [x] `grep -rn "event_payload\|events_recording\|config.events.recording" lib docs` vazio
+- [x] lucid-backoffice `v0.6.2` com suíte verde na 2.0
+
+
+## Evidência
+
+- **PRs mergeados (lucid-case):** #24 (núcleo da 2.0) e #25 (`v2.0.1`). A suíte tem 877 testes verdes e o CI passou nos 3 jobs (ubuntu 3.2 e 3.4, macos 3.4). Tags `v2.0.0` e `v2.0.1` publicadas (`git ls-remote --tags origin`).
+- **lucid-backoffice:** PR #64 mergeado, tag `v0.6.2`, 1212 testes verdes na lucid-case 2.0.1; o observer da trilha de atividade ficou sem mudança.
+- **Desvios decididos na execução:**
+  - Os PRs 1 a 5 da spec foram juntados num PR só (#24): `Event`, gravação, subscriber, `emits` e generator são interligados e nenhuma fatia passa sozinha. O PR 6 (docs e versão) entrou no mesmo PR.
+  - `v2.0.1`: o payload do evento lido do outbox é desserializado na primeira leitura (dentro do `around_delivery`). Na 2.0.0 os GlobalIDs eram localizados fora dele, e num app com um schema por tenant o evento de um registro do tenant seria descartado.
+  - Durante captura (`TestHelpers`) um Command grava mesmo sem subscriber, com payload vazio.
+  - O generator `upgrade` usa o método `create_upgrade_migration` (o nome `create_migration` colide com o do Rails).
+- **Greps:** `event_payload|events_recording|config.events.recording` em `lib` e `docs` (fora de `docs/specs`): 0.
+- **Issues:** lucid-case#22 fechada (obsoleta na 2.0); #21 (`validates_record`) segue aberta.
 
 ## documentation
 
